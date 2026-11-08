@@ -96,6 +96,46 @@ namespace TerrariaBuilder.Building
 			});
 		}
 
+		// place_liquid: {"x", "y", "width", "height", "liquid": "water" | "lava" | "honey"}
+		// Fills every open tile in the rectangle. Refused unless the liquid is held in (see EditEngine).
+		public static CommandResult PlaceLiquid(Args args)
+		{
+			int x = args.Int("x");
+			int y = args.Int("y");
+			int width = args.Int("width", 1, EditEngine.MaxWidth);
+			int height = args.Int("height", 1, EditEngine.MaxHeight);
+			string name = args.Str("liquid", "water");
+			if (args.Failed)
+				return CommandResult.Fail(args.Error);
+			int liquid = (name ?? "").Trim().ToLowerInvariant() switch {
+				"water" => LiquidID.Water,
+				"lava" => LiquidID.Lava,
+				"honey" => LiquidID.Honey,
+				_ => -1,
+			};
+			if (liquid < 0)
+				return CommandResult.Fail($"unknown liquid \"{name}\": use water, lava or honey");
+
+			return CommandRouter.OnMain(() => {
+				if (Main.gameMenu)
+					return CommandResult.Fail(WorldQuery.NotInWorld);
+				if (!WorldGen.InWorld(x, y, 1) || !WorldGen.InWorld(x + width - 1, y + height - 1, 1))
+					return CommandResult.Fail("that rectangle is outside the world");
+				var ops = new List<EditOp>();
+				for (int j = y; j < y + height; j++) {
+					for (int i = x; i < x + width; i++) {
+						Tile t = Main.tile[i, j];
+						bool solid = t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
+						if (!solid)
+							ops.Add(new EditOp(i, j, OpKind.PlaceLiquid, liquid));
+					}
+				}
+				if (ops.Count == 0)
+					return CommandResult.Fail("every tile in that rectangle is a solid block; dig the basin first (clear_area)");
+				return EditEngine.Apply($"place_liquid {width}x{height} ({WorldQuery.LiquidName(liquid).ToLowerInvariant()})", ops);
+			});
+		}
+
 		// place_walls: {"x", "y", "width", "height", "wall": "Wood Wall", "paint": "white"}
 		public static CommandResult PlaceWalls(Args args)
 		{
