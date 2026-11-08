@@ -38,6 +38,14 @@ namespace TerrariaBuilder.World
 		public static bool IsBuildableBlock(int type) =>
 			type >= 0 && (TileID.Sets.Platforms[type] || (Main.tileSolid[type] && !Main.tileFrameImportant[type]));
 
+		// Ropes and chains (Rope, Chain, Vine Rope, Silk Rope, Web Rope): climbable single tiles that
+		// the game places like blocks (WorldGen.PlaceTile), not as furniture. They aren't solid and
+		// can't be sloped.
+		public static bool IsRope(int type) => type >= 0 && type < Main.tileRope.Length && Main.tileRope[type];
+
+		// Anything set_tiles and a blueprint's tiles layer can place: blocks, platforms, ropes.
+		public static bool IsTilePlaceable(int type) => IsBuildableBlock(type) || IsRope(type);
+
 		public static IReadOnlyList<ItemInfo> Items
 		{
 			get {
@@ -76,8 +84,8 @@ namespace TerrariaBuilder.World
 				}
 			}
 
-			if (!IsBuildableBlock(type)) {
-				error = $"{WorldQuery.TileName(type)} ({type}) isn't a plain block or platform. Furniture and decorations are placed with place_furniture (a later phase).";
+			if (!IsTilePlaceable(type)) {
+				error = $"{WorldQuery.TileName(type)} ({type}) isn't a plain block, platform, rope or chain. Furniture and decorations are placed with place_furniture or a blueprint's objects layer.";
 				return false;
 			}
 			return true;
@@ -105,8 +113,10 @@ namespace TerrariaBuilder.World
 					type = item.Tile;
 					style = item.Style;
 				}
-				else if (_blockItems.ContainsKey(key)) {
-					error = $"\"{text}\" is a block, not furniture; place it with set_tiles or a blueprint's tiles layer";
+				else if (_blockItems.TryGetValue(key, out ItemInfo blockItem)) {
+					error = IsRope(blockItem.Tile)
+						? $"\"{text}\" is a rope: place it like a block, with set_tiles or a blueprint's tiles layer, one tile per rope segment in a vertical line"
+						: $"\"{text}\" is a block, not furniture; place it with set_tiles or a blueprint's tiles layer";
 					return false;
 				}
 				else if (!_tiles.TryGetValue(key, out type)) {
@@ -115,8 +125,10 @@ namespace TerrariaBuilder.World
 				}
 			}
 
-			if (IsBuildableBlock(type)) {
-				error = $"{WorldQuery.TileName(type)} is a block, not furniture; place it with set_tiles or a blueprint's tiles layer";
+			if (IsTilePlaceable(type)) {
+				error = IsRope(type)
+					? $"{WorldQuery.TileName(type)} is a rope: place it like a block, with set_tiles or a blueprint's tiles layer"
+					: $"{WorldQuery.TileName(type)} is a block, not furniture; place it with set_tiles or a blueprint's tiles layer";
 				return false;
 			}
 			return true;
@@ -221,7 +233,7 @@ namespace TerrariaBuilder.World
 
 				var info = new ItemInfo(i, name, Normalize(name), sample.createTile, sample.placeStyle, sample.createWall);
 				items.Add(info);
-				if (IsBuildableBlock(info.Tile))
+				if (IsTilePlaceable(info.Tile))
 					blockItems.TryAdd(info.Key, info);
 				else if (info.Tile >= 0)
 					furnitureItems.TryAdd(info.Key, info);

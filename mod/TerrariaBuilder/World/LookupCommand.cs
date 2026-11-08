@@ -27,7 +27,7 @@ namespace TerrariaBuilder.World
 				var matches = Names.Items
 					.Select(i => (Item: i, Kind: Classify(i), Score: Names.MatchScore(key, i.Key)))
 					.Where(m => m.Score >= 0 && m.Kind != "other")
-					.Where(m => kind == "any" || m.Kind == kind || (kind == "block" && m.Kind == "platform"))
+					.Where(m => kind == "any" || m.Kind == kind || (kind == "block" && m.Kind is "platform" or "rope"))
 					.OrderBy(m => m.Score)
 					.ThenBy(m => m.Item.Name.Length)
 					.Take(limit)
@@ -61,7 +61,8 @@ namespace TerrariaBuilder.World
 					["query"] = query,
 					["matches"] = list,
 					["how_to_use"] =
-						"Use the item name as \"block\" or \"wall\" in set_tiles, place_walls and place_blueprint, and as " +
+						"Use the item name as \"block\" or \"wall\" in set_tiles, place_walls and place_blueprint (ropes and chains " +
+						"too: they go in the tiles layer, one tile per segment), and as " +
 						"\"item\" in place_furniture or \"object\" in a blueprint legend (it picks the right style). " +
 						"Furniture is positioned by its bottom-left tile. can_place=false marks storage and display " +
 						"items (chests, signs, item frames...) the builder doesn't place.",
@@ -77,6 +78,8 @@ namespace TerrariaBuilder.World
 				return "other";
 			if (TileID.Sets.Platforms[i.Tile])
 				return "platform";
+			if (Names.IsRope(i.Tile))
+				return "rope";
 			return Names.IsBuildableBlock(i.Tile) ? "block" : "furniture";
 		}
 	}
