@@ -22,6 +22,7 @@ namespace TerrariaBuilder.World
 		private static List<ItemInfo> _items;
 		private static Dictionary<string, ItemInfo> _blockItems;
 		private static Dictionary<string, ItemInfo> _wallItems;
+		private static Dictionary<string, ItemInfo> _furnitureItems;
 
 		public static void Reset()
 		{
@@ -30,6 +31,7 @@ namespace TerrariaBuilder.World
 			_items = null;
 			_blockItems = null;
 			_wallItems = null;
+			_furnitureItems = null;
 		}
 
 		// A block or platform that can be placed one tile at a time.
@@ -76,6 +78,45 @@ namespace TerrariaBuilder.World
 
 			if (!IsBuildableBlock(type)) {
 				error = $"{WorldQuery.TileName(type)} ({type}) isn't a plain block or platform. Furniture and decorations are placed with place_furniture (a later phase).";
+				return false;
+			}
+			return true;
+		}
+
+		// ---------- furniture ----------
+
+		public static bool TryResolveFurniture(JsonNode node, out int type, out int style, out string error)
+		{
+			EnsureItems();
+			_tiles ??= BuildIndex(TileLoader.TileCount, WorldQuery.TileName);
+			type = -1;
+			style = 0;
+
+			if (!TryGetText(node, "item", out string text, out int? id, out error))
+				return false;
+
+			if (id.HasValue) {
+				if (!CheckId(id.Value, 0, TileLoader.TileCount, "tile", out type, out error))
+					return false;
+			}
+			else {
+				string key = Normalize(text);
+				if (_furnitureItems.TryGetValue(key, out ItemInfo item)) {
+					type = item.Tile;
+					style = item.Style;
+				}
+				else if (_blockItems.ContainsKey(key)) {
+					error = $"\"{text}\" is a block, not furniture; place it with set_tiles or a blueprint's tiles layer";
+					return false;
+				}
+				else if (!_tiles.TryGetValue(key, out type)) {
+					error = NotFound("furniture item", text, key, _furnitureItems.Values.Select(i => (i.Key, Label: i.Name)));
+					return false;
+				}
+			}
+
+			if (IsBuildableBlock(type)) {
+				error = $"{WorldQuery.TileName(type)} is a block, not furniture; place it with set_tiles or a blueprint's tiles layer";
 				return false;
 			}
 			return true;
@@ -169,6 +210,7 @@ namespace TerrariaBuilder.World
 			var items = new List<ItemInfo>();
 			var blockItems = new Dictionary<string, ItemInfo>();
 			var wallItems = new Dictionary<string, ItemInfo>();
+			var furnitureItems = new Dictionary<string, ItemInfo>();
 
 			for (int i = 1; i < ItemLoader.ItemCount; i++) {
 				if (!ContentSamples.ItemsByType.TryGetValue(i, out Item sample))
@@ -181,6 +223,8 @@ namespace TerrariaBuilder.World
 				items.Add(info);
 				if (IsBuildableBlock(info.Tile))
 					blockItems.TryAdd(info.Key, info);
+				else if (info.Tile >= 0)
+					furnitureItems.TryAdd(info.Key, info);
 				if (info.Wall > 0)
 					wallItems.TryAdd(info.Key, info);
 			}
@@ -188,6 +232,7 @@ namespace TerrariaBuilder.World
 			_items = items;
 			_blockItems = blockItems;
 			_wallItems = wallItems;
+			_furnitureItems = furnitureItems;
 		}
 
 		private static bool TryGetText(JsonNode node, string kind, out string text, out int? id, out string error)

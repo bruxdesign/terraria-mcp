@@ -44,6 +44,8 @@ namespace TerrariaBuilder.Bridge
 				"paint_area" => BuildCommands.PaintArea(args),
 				"place_blueprint" => BuildCommands.PlaceBlueprint(args),
 				"lookup_items" => LookupCommand.Run(args),
+				"place_furniture" => BuildCommands.PlaceFurniture(args),
+				"check_housing" => HousingCommand.Run(args),
 				"undo_last" => BuildCommands.UndoLast(),
 				_ => CommandResult.Fail($"unknown command \"{cmd}\""),
 			};

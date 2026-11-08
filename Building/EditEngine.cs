@@ -8,15 +8,20 @@ using TerrariaBuilder.World;
 
 namespace TerrariaBuilder.Building
 {
-	internal enum OpKind { PlaceBlock, RemoveBlock, ModifyBlock, SetWall, RemoveWall, PaintWall, RemoveLiquid }
+	internal enum OpKind { PlaceBlock, RemoveBlock, ModifyBlock, SetWall, RemoveWall, PaintWall, RemoveLiquid, PlaceObject }
 
-	// One change to one tile.
+	// One change to one tile (or, for PlaceObject, one piece of furniture whose bottom-left tile is X, Y).
 	//   Paint: -1 = leave as is (PlaceBlock/SetWall then mean "unpainted"), 0 = remove paint, 1+ = a paint.
 	//   Shape: Keep = leave as is (PlaceBlock then means "full").
-	//   Style: which variant of a block, e.g. which wood a platform is made of.
-	internal readonly record struct EditOp(int X, int Y, OpKind Kind, int Type = 0, int Style = 0, int Paint = -1, Shape Shape = Shape.Keep)
+	//   Style: which variant, e.g. which wood a platform or chair is made of.
+	//   Dir:   which way furniture faces: -1 left, 1 right.
+	internal readonly record struct EditOp(int X, int Y, OpKind Kind, int Type = 0, int Style = 0, int Paint = -1, Shape Shape = Shape.Keep, int Dir = 1)
 	{
 		public bool TouchesBlock => Kind is OpKind.PlaceBlock or OpKind.RemoveBlock;
+
+		public TileRect Footprint => Kind == OpKind.PlaceObject
+			? Furniture.Footprint(X, Y, Type, Style)
+			: new TileRect(X, Y, X, Y);
 	}
 
 	// Applies a list of edits as one build: safety checks first (all or nothing), then an
@@ -40,10 +45,11 @@ namespace TerrariaBuilder.Building
 
 			int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
 			foreach (EditOp op in ops) {
-				minX = Math.Min(minX, op.X);
-				minY = Math.Min(minY, op.Y);
-				maxX = Math.Max(maxX, op.X);
-				maxY = Math.Max(maxY, op.Y);
+				TileRect fp = op.Footprint;
+				minX = Math.Min(minX, fp.Left);
+				minY = Math.Min(minY, fp.Top);
+				maxX = Math.Max(maxX, fp.Right);
+				maxY = Math.Max(maxY, fp.Bottom);
 			}
 			var bounds = new TileRect(minX, minY, maxX, maxY);
 
@@ -136,6 +142,19 @@ namespace TerrariaBuilder.Building
 
 				if (op.Kind == OpKind.PlaceBlock && body.Contains(op.X, op.Y) && Main.tileSolid[op.Type] && !Main.tileSolidTop[op.Type])
 					Report(op.X, op.Y, $"({op.X}, {op.Y}) is inside the player (body covers x {body.Left}-{body.Right}, y {body.Top}-{body.Bottom})");
+
+				if (op.Kind == OpKind.PlaceObject) {
+					TileRect fp = op.Footprint;
+					for (int y = fp.Top; y <= fp.Bottom; y++) {
+						for (int x = fp.Left; x <= fp.Right; x++) {
+							if (guarded.TryGetValue(Protection.Key(x, y), out string inTheWay))
+								Report(x, y, $"({x}, {y}) is part of a {inTheWay}");
+						}
+					}
+					// Closed doors and similar furniture are solid.
+					if (Main.tileSolid[op.Type] && fp.Intersects(body))
+						Report(op.X, op.Y, $"the {WorldQuery.TileName(op.Type)} at ({op.X}, {op.Y}) would be inside the player");
+				}
 
 				if (problems.Count >= MaxReported)
 					break;
@@ -249,10 +268,48 @@ namespace TerrariaBuilder.Building
 					WorldGen.SquareTileFrame(op.X, op.Y, true);
 					return Outcome.Changed;
 
+				case OpKind.PlaceObject:
+					return PlaceObject(op, out why);
+
 				default:
 					why = "unknown edit";
 					return Outcome.Failed;
 			}
+		}
+
+		private static Outcome PlaceObject(EditOp op, out string why)
+		{
+			why = null;
+			TileRect fp = op.Footprint;
+
+			// Grass, flowers and other things you can walk through would block placement; clear them.
+			var blockers = new List<string>();
+			for (int y = fp.Top; y <= fp.Bottom; y++) {
+				for (int x = fp.Left; x <= fp.Right; x++) {
+					Tile t = Main.tile[x, y];
+					if (!t.HasTile)
+						continue;
+					if (Main.tileCut[t.TileType])
+						WorldGen.KillTile(x, y, fail: false, effectOnly: false, noItem: true);
+					else if (blockers.Count < 3)
+						blockers.Add($"{WorldQuery.TileName(t.TileType)} at ({x}, {y})");
+				}
+			}
+
+			(int ox, int oy) = Furniture.Origin(fp, op.Type, op.Style);
+			Tile origin = Main.tile[ox, oy];
+			if (origin.HasTile && origin.TileType == op.Type)
+				return Outcome.Unchanged;
+
+			bool placed = WorldGen.PlaceObject(ox, oy, op.Type, mute: true, style: op.Style, direction: op.Dir);
+			if (placed && origin.HasTile && origin.TileType == op.Type) {
+				WorldGen.RangeFrame(fp.Left - 1, fp.Top - 1, fp.Right + 1, fp.Bottom + 1);
+				return Outcome.Changed;
+			}
+
+			why = $"can't go here (covering x {fp.Left}-{fp.Right}, y {fp.Top}-{fp.Bottom}). It needs: {Furniture.Needs(op.Type, op.Style)}." +
+				(blockers.Count > 0 ? $" In the way: {string.Join(", ", blockers)}." : "");
+			return Outcome.Failed;
 		}
 
 		// Undoes the most recent build. Main thread.

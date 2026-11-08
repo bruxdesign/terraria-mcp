@@ -46,6 +46,10 @@ namespace TerrariaBuilder.World
 						if (itemKind == "furniture") {
 							TileObjectData data = TileObjectData.GetTileData(item.Tile, item.Style);
 							entry["size"] = data != null ? $"{data.Width}x{data.Height}" : "1x1";
+							entry["needs"] = Building.Furniture.Needs(item.Tile, item.Style);
+							string refuse = Building.Furniture.RefuseReason(item.Tile);
+							if (refuse != null)
+								entry["can_place"] = false;
 						}
 					}
 					if (item.Wall > 0)
@@ -57,8 +61,10 @@ namespace TerrariaBuilder.World
 					["query"] = query,
 					["matches"] = list,
 					["how_to_use"] =
-						"Use the item name as \"block\" or \"wall\" in set_tiles, place_walls and place_blueprint " +
-						"(it picks the right style, e.g. which wood a platform is). Furniture is placed in a later phase.",
+						"Use the item name as \"block\" or \"wall\" in set_tiles, place_walls and place_blueprint, and as " +
+						"\"item\" in place_furniture or \"object\" in a blueprint legend (it picks the right style). " +
+						"Furniture is positioned by its bottom-left tile. can_place=false marks storage and display " +
+						"items (chests, signs, item frames...) the builder doesn't place.",
 				});
 			});
 		}
