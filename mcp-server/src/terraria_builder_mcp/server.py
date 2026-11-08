@@ -40,9 +40,15 @@ Building:
   more than 200 x 150 tiles).
 - Every build saves an undo step first. undo_last reverses the latest one; the player can also
   type /mcp undo in game chat. The last 10 builds can be undone, newest first.
-- Rooms where NPCs should live need a background wall behind every tile inside.
+- Furniture (doors, tables, chairs, beds, torches, lanterns...) is placed by item name with
+  place_furniture or a blueprint's objects layer, positioned by its BOTTOM-LEFT tile. Each piece
+  has rules (a floor under it, a wall behind it, a block above a door); lookup_items shows its
+  size and needs. Chests, signs and other storage/display items aren't placed by the builder.
+- NPC housing needs: an enclosed room (at least 60 tiles counting its walls, floor and ceiling),
+  a background wall behind every inside tile, a door, a table, a chair and a light. A door needs a
+  3-tall gap with a block above and below. check_housing says whether a room is valid and why not.
 - After building, check your work: read_area with layers ["tiles", "walls", "slopes", "paint"],
-  and render_area to see it.
+  render_area to see it, and check_housing for rooms meant for NPCs.
 """
 
 mcp = FastMCP("terraria-builder", instructions=INSTRUCTIONS)
@@ -123,12 +129,14 @@ def lookup_items(
 
 
 class LegendEntry(BaseModel):
-    """What one blueprint character places. Give exactly one of block or wall."""
+    """What one blueprint character places. Give exactly one of block, wall or object."""
 
     block: str | None = Field(default=None, description='Block or platform item name, e.g. "Gray Brick", "Wood Platform".')
     wall: str | None = Field(default=None, description='Wall item name, e.g. "Wood Wall".')
-    paint: str | None = Field(default=None, description='Paint name, e.g. "Red", "Deep Blue", "White".')
+    object: str | None = Field(default=None, description='Furniture item name, e.g. "Wooden Door", "Wooden Table", "Torch".')
+    paint: str | None = Field(default=None, description='Paint name for a block or wall, e.g. "Red", "Deep Blue", "White".')
     slope: Slope | None = Field(default=None, description="Block shape; blocks only. Default full.")
+    facing: Literal["left", "right"] | None = Field(default=None, description="Which way furniture faces. Default right.")
 
 
 @mcp.tool()
@@ -138,24 +146,33 @@ def place_blueprint(
     legend: dict[str, LegendEntry],
     tiles: list[str] | None = None,
     walls: list[str] | None = None,
+    objects: list[str] | None = None,
 ):
     """Build a whole structure from text grids in one call (one undo step). (x, y) is the top-left tile.
 
-    tiles and walls are lists of rows, top row first, one character per tile, both starting at
-    (x, y). In every layer '.' (or a space) leaves the tile as it is and '_' makes it empty.
-    Every other character must be in the legend: a single character mapped to
-    {"block": ..., "paint"?, "slope"?} (tiles layer) or {"wall": ..., "paint"?} (walls layer).
+    tiles, walls and objects are lists of rows, top row first, one character per tile, all
+    starting at (x, y). In every layer '.' (or a space) leaves the tile as it is; in tiles and
+    walls '_' makes it empty. Every other character must be in the legend, mapped to
+    {"block", "paint"?, "slope"?} (tiles layer), {"wall", "paint"?} (walls layer) or
+    {"object", "facing"?} (objects layer). In the objects layer a character marks the piece's
+    BOTTOM-LEFT tile; the rest of its footprint stays '.'.
 
-    Example, a small house with a sloped red roof, platform floor and a door gap on the left:
-      legend: {"#": {"block": "Wood"}, "=": {"block": "Wood Platform"}, "r": {"block": "Red Brick"},
-               "/": {"block": "Red Brick", "slope": "bottom-right"},
-               "\\\\": {"block": "Red Brick", "slope": "bottom-left"}, "w": {"wall": "Wood Wall"}}
-      tiles: ["..../\\\\....", ".../rr\\\\...", "../rrrr\\\\..", "./rrrrrr\\\\.", "/rrrrrrrr\\\\",
-              "#________#", "_________#", "_________#", "_________#", "#========#"]
-      walls: ["..........", "..........", "..........", "..........", "..........",
-              ".wwwwwwww.", ".wwwwwwww.", ".wwwwwwww.", ".wwwwwwww.", ".........."]
-    The mod places removals first, then blocks from the bottom up, then walls. Up to 200 x 150.
-    Furniture (doors, tables, chairs, torches) comes in a later phase.
+    Example: a furnished house with a sloped roof that counts as NPC housing (12 wide, 11 tall).
+      legend:  {"#": {"block": "Wood"}, "r": {"block": "Red Brick"},
+                "L": {"block": "Red Brick", "slope": "bottom-right"},
+                "R": {"block": "Red Brick", "slope": "bottom-left"},
+                "w": {"wall": "Wood Wall"}, "D": {"object": "Wooden Door"},
+                "C": {"object": "Wooden Chair", "facing": "right"},
+                "A": {"object": "Wooden Table"}, "T": {"object": "Torch"}}
+      tiles:   [".....LR.....", "....LrrR....", "...LrrrrR...", "..LrrrrrrR..", ".LrrrrrrrrR.",
+                "LrrrrrrrrrrR", "#__________#", "___________#", "___________#", "___________#",
+                "############"]
+      walls:   six rows of "............", four of ".wwwwwwwwww.", one of "............"
+      objects: seven rows of "............", then "........T...", "............", "D..CA......."
+    The door's bottom tile is in the 3-tall gap in the left wall; chair and table stand on the
+    floor; the torch hangs on the back wall.
+    Order is handled for you: removals, blocks bottom-up, walls, furniture, then torches.
+    Up to 200 x 150. Furniture that can't fit is reported in "failures" with what it needs.
     """
     args: dict = {
         "x": x,
@@ -166,7 +183,41 @@ def place_blueprint(
         args["tiles"] = tiles
     if walls is not None:
         args["walls"] = walls
+    if objects is not None:
+        args["objects"] = objects
     return call("place_blueprint", args)
+
+
+class FurniturePlacement(BaseModel):
+    """One piece of furniture, positioned by its bottom-left tile."""
+
+    x: int
+    y: int
+    item: str = Field(description='Furniture item name, e.g. "Wooden Chair", "Dynasty Table", "Torch".')
+    facing: Literal["left", "right"] | None = Field(default=None, description="Default right.")
+
+
+@mcp.tool()
+def place_furniture(items: list[FurniturePlacement]):
+    """Place furniture by item name. (x, y) is each piece's BOTTOM-LEFT tile. One undo step.
+
+    Grass and flowers in the way are cleared. Pieces that can't go where asked are listed in
+    "failures" with what they need (e.g. "solid blocks under all 3 of its bottom tiles, a
+    background wall behind it"); the rest are placed. Chests, signs, item frames and other
+    storage/display items aren't placed by the builder. Up to 500 pieces.
+    """
+    return call("place_furniture", {"items": [i.model_dump(exclude_none=True) for i in items]})
+
+
+@mcp.tool()
+def check_housing(x: int, y: int):
+    """Is the room containing tile (x, y) valid NPC housing? (x, y) must be open space inside it.
+
+    Returns valid (the game's own verdict), what's present (door, table, chair, light), whether
+    the room is enclosed, how big it is, and a list of problems in plain words: gaps, tiles with
+    no background wall, missing furniture, or the game's reason for rejecting the room's size.
+    """
+    return call("check_housing", {"x": x, "y": y})
 
 
 class TileChange(BaseModel):
