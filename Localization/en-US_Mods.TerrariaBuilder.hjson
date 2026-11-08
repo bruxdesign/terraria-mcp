@@ -17,6 +17,16 @@ Configs: {
 			Tooltip: A Claude Code model name or alias (opus, sonnet, haiku). Leave empty for your account's default.
 		}
 
+		Effort: {
+			Label: Effort
+			Tooltip: How hard Claude thinks (low, medium, high, xhigh, max). Lower is faster. Medium was about 40% faster than Claude Code's default (leave empty) with similar build quality.
+		}
+
+		BuildStyle: {
+			Label: Default building style
+			Tooltip: The style Claude builds in unless you ask for something else. Leave empty for no default.
+		}
+
 		ShowSteps: {
 			Label: Show Claude's steps in chat
 			Tooltip: Post a short line for each thing Claude does (looking around, building, checking...).

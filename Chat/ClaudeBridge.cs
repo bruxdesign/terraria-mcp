@@ -12,6 +12,9 @@ using log4net;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ModLoader;
+using TerrariaBuilder.Bridge;
+using TerrariaBuilder.Building;
+using TerrariaBuilder.World;
 
 namespace TerrariaBuilder.Chat
 {
@@ -31,25 +34,34 @@ namespace TerrariaBuilder.Chat
 	{
 		private const string ToolPrefix = "mcp__terraria__";
 
-		private const string SystemPrompt =
+		private static string SystemPrompt(string style) =>
 			"You are Claude, building in the player's Terraria world. The player talks to you through " +
 			"in-game chat with /mcp, and your final reply is shown in that chat.\n\n" +
 			"You only have the terraria tools. You cannot read or change files, run commands, browse the " +
 			"web or use anything outside this Terraria world. If asked to, say briefly that you can't, " +
 			"because you only have tools for building in Terraria.\n\n" +
-			"How to work: look before you build (get_context, then read_area or render_area). Build near " +
-			"the player unless they say where, and never over chests, signs or other protected objects. " +
-			"Prefer place_blueprint for anything bigger than a few blocks. After building, check your " +
-			"work with render_area, and use check_housing for houses. If something fails, read the reason " +
-			"and fix it.\n\n" +
+			"How to work: each request ends with the game context (the same as get_context) taken when " +
+			"it was sent, so you don't need get_context first. Look at the site before you build " +
+			"(read_area summary, or render_area), build near the player unless they say where, and never " +
+			"over chests, signs or other protected objects. Work in few, large steps: plan the whole " +
+			"structure, then place it with one or a few place_blueprint calls rather than many small edits, " +
+			"and skip reads you don't need. After building, check it once with render_area (and " +
+			"check_housing for houses); fix real problems, don't polish forever. If a call is refused, read " +
+			"the reason and adjust. One request may change at most 60,000 tiles.\n\n" +
+			"Make it look good, not just correct: a foundation sitting on the ground, a frame or trim in a " +
+			"contrasting material, sloped roofs, windows (glass walls), background walls inside, platforms " +
+			"between floors, light inside, and symmetry where it suits. " +
+			(string.IsNullOrWhiteSpace(style) ? "" : $"Unless the player asks for something else, build in this style: {style.Trim()}") +
+			"\n\n" +
 			"Your reply: 1 to 3 short sentences of plain text. No markdown, no lists, no headings. Say what " +
 			"you built and where (e.g. \"just to your right\"), and mention anything that didn't work. " +
-			"The player can type /mcp undo to take back your last build.";
+			"The player can type /mcp undo to take back everything from this request.";
 
 		private static readonly object Gate = new();
 		private static Run _current;
 		private static string _sessionId;
 		private static volatile bool _unloading;
+		private static long _lastPostTicks;
 
 		public static bool IsRunning { get { lock (Gate) return _current != null; } }
 		public static bool HasConversation { get { lock (Gate) return _sessionId != null; } }
@@ -66,7 +78,10 @@ namespace TerrariaBuilder.Chat
 			public ILog Log;
 			public bool ShowSteps;
 			public Timer Timeout;
+			public Timer Heartbeat;
 			public Thread Reader;
+			public int Group;
+			public readonly Dictionary<string, string> ToolNames = new();
 			public string StopReason;
 			public string PendingText;
 			public string ResultText;
@@ -138,13 +153,18 @@ namespace TerrariaBuilder.Chat
 				"--permission-mode", "dontAsk", "--permission-prompts", "none",
 				"--disable-slash-commands",
 				"--setting-sources", "",
-				"--system-prompt", SystemPrompt,
+				"--system-prompt", SystemPrompt(config.BuildStyle),
 			})
 				psi.ArgumentList.Add(a);
 			string model = (config.Model ?? "").Trim();
 			if (model.Length > 0) {
 				psi.ArgumentList.Add("--model");
 				psi.ArgumentList.Add(model);
+			}
+			string effort = (config.Effort ?? "").Trim().ToLowerInvariant();
+			if (effort is "low" or "medium" or "high" or "xhigh" or "max") {
+				psi.ArgumentList.Add("--effort");
+				psi.ArgumentList.Add(effort);
 			}
 			if (session != null) {
 				psi.ArgumentList.Add("--resume");
@@ -174,9 +194,11 @@ namespace TerrariaBuilder.Chat
 			if (run.Process == null)
 				return $"couldn't start Claude Code ({claude})";
 
+			// Everything this request builds is one group, so /mcp undo can take it all back.
+			run.Group = UndoStack.BeginGroup();
 			lock (Gate)
 				_current = run;
-			run.Log.Info($"Claude bridge: started {(run.Resumed ? "a follow-up" : "a new conversation")} (pid {run.Process.Id})");
+			run.Log.Info($"Claude bridge: started {(run.Resumed ? "a follow-up" : "a new conversation")} (pid {run.Process.Id}, undo group {run.Group})");
 
 			run.Process.ErrorDataReceived += (_, e) => {
 				if (e.Data == null)
@@ -189,7 +211,7 @@ namespace TerrariaBuilder.Chat
 			run.Process.BeginErrorReadLine();
 
 			try {
-				run.Process.StandardInput.Write(request);
+				run.Process.StandardInput.Write(request + ContextNote());
 				run.Process.StandardInput.Close();
 			}
 			catch (IOException e) {
@@ -199,9 +221,26 @@ namespace TerrariaBuilder.Chat
 			int minutes = Math.Clamp(config.TimeoutMinutes, 1, 30);
 			run.Timeout = new Timer(_ => Kill(run, $"it ran past the {minutes}-minute time limit"), null,
 				TimeSpan.FromMinutes(minutes), System.Threading.Timeout.InfiniteTimeSpan);
+			_lastPostTicks = DateTime.UtcNow.Ticks;
+			if (run.ShowSteps) {
+				run.Heartbeat = new Timer(_ => {
+					if (new TimeSpan(DateTime.UtcNow.Ticks - Interlocked.Read(ref _lastPostTicks)).TotalSeconds >= 25)
+						Post($"  ... still thinking ({(DateTime.UtcNow - run.Started).TotalSeconds:0} s)", ChatColors.Dim);
+				}, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+			}
 			run.Reader = new Thread(() => ReadOutput(run)) { IsBackground = true, Name = "Claude bridge" };
 			run.Reader.Start();
 			return null;
+		}
+
+		// The game context as it is now, so Claude doesn't need a get_context call to start.
+		private static string ContextNote()
+		{
+			CommandResult ctx = ContextCommand.Run();
+			if (!ctx.Ok || ctx.Value is not JsonObject obj)
+				return "";
+			obj.Remove("coordinates");
+			return $"\n\n(Game context when this was sent, same as get_context: {obj.ToJsonString()})";
 		}
 
 		// /mcp stop. Returns false if nothing was running.
@@ -327,11 +366,26 @@ namespace TerrariaBuilder.Chat
 							case "tool_use":
 								FlushPending(run);
 								run.Steps++;
-								string step = StepName(Str(block["name"]));
-								if (run.ShowSteps && step != null)
-									Post($"  ... {step}", ChatColors.Dim);
+								string id = Str(block["id"]);
+								if (id != null)
+									run.ToolNames[id] = Str(block["name"]);
 								break;
 						}
+					}
+					break;
+
+				// Tool results come back in "user" messages: report what each step did.
+				case "user":
+					if (!run.ShowSteps || msg["message"]?["content"] is not JsonArray results)
+						break;
+					foreach (JsonNode block in results) {
+						if (Str(block?["type"]) != "tool_result")
+							continue;
+						run.ToolNames.TryGetValue(Str(block["tool_use_id"]) ?? "", out string tool);
+						bool isError = block["is_error"] is JsonValue ev && ev.TryGetValue(out bool eb) && eb;
+						string line = Summarize(tool, isError, ResultText(block["content"]));
+						if (line != null)
+							Post($"  ... {line}", ChatColors.Dim);
 					}
 					break;
 
@@ -356,6 +410,13 @@ namespace TerrariaBuilder.Chat
 		private static void Finish(Run run)
 		{
 			run.Timeout?.Dispose();
+			run.Heartbeat?.Dispose();
+			if (!_unloading) {
+				Main.QueueMainThreadAction(() => {
+					if (UndoStack.CurrentGroup == run.Group)
+						UndoStack.EndGroup();
+				});
+			}
 			string stderr;
 			lock (run.Stderr)
 				stderr = run.Stderr.ToString().Trim();
@@ -402,26 +463,71 @@ namespace TerrariaBuilder.Chat
 			}
 		}
 
-		private static string StepName(string tool)
+		// One short progress line for a finished tool call, e.g. "building: 312 tiles changed".
+		private static string Summarize(string tool, bool isError, string text)
 		{
 			if (tool == null || !tool.StartsWith(ToolPrefix, StringComparison.Ordinal))
-				return tool;
-			return tool[ToolPrefix.Length..] switch {
-				"get_context" => "looking around",
-				"read_area" => "reading the area",
-				"render_area" => "taking a look",
-				"lookup_items" => "looking up items",
+				return null;
+			string name = tool[ToolPrefix.Length..];
+			string step = name switch {
+				"get_context" => "looked around",
+				"read_area" => "read the area",
+				"render_area" => "took a look",
+				"lookup_items" => "looked up items",
 				"place_blueprint" => "building",
 				"set_tiles" => "placing blocks",
 				"clear_area" => "clearing space",
 				"place_walls" => "placing walls",
 				"paint_area" => "painting",
-				"place_furniture" => "placing furniture",
-				"check_housing" => "checking the housing",
-				"undo_last" => "undoing",
+				"place_furniture" => "furniture",
+				"place_liquid" => "liquid",
+				"check_housing" => "housing check",
+				"undo_last" => "undo",
 				"say" => null, // say posts its own message
-				string other => other.Replace('_', ' '),
+				_ => name.Replace('_', ' '),
 			};
+			if (step == null)
+				return null;
+			if (isError)
+				return name is "place_blueprint" or "set_tiles" or "clear_area" or "place_walls" or "paint_area" or "place_furniture" or "place_liquid"
+					? $"{step}: refused, adjusting"
+					: $"{step}: didn't work, adjusting";
+
+			// Only parse what looks like a JSON object: tModLoader logs every caught exception,
+			// and results can be plain text (e.g. "[Image: ...]" for render_area).
+			JsonObject r = null;
+			if (text != null && text.TrimStart().StartsWith('{')) {
+				try {
+					r = JsonNode.Parse(text) as JsonObject;
+				}
+				catch (JsonException) { }
+			}
+			if (r == null)
+				return step;
+
+			int Num(string key) => r[key] is JsonValue v && v.TryGetValue(out int n) ? n : 0;
+			switch (name) {
+				case "check_housing":
+					return r["valid"] is JsonValue hv && hv.TryGetValue(out bool valid) && valid ? "housing check: valid" : "housing check: not valid yet";
+				case "undo_last":
+					return "undid a step";
+				default:
+					if (r["changed"] == null)
+						return step;
+					string unit = name == "place_furniture" ? "pieces placed" : "tiles changed";
+					int failed = Num("failed");
+					return $"{step}: {Num("changed"):N0} {unit}{(failed > 0 ? $", {failed} failed" : "")}";
+			}
+		}
+
+		// A tool_result's content: a string, or a list of {type: text, text} blocks.
+		private static string ResultText(JsonNode content)
+		{
+			if (Str(content) is { } s)
+				return s;
+			if (content is not JsonArray parts)
+				return null;
+			return string.Concat(parts.Select(p => Str(p?["type"]) == "text" ? Str(p["text"]) : ""));
 		}
 
 		// Posts text to chat from any thread, without markdown, a few lines at most.
@@ -444,6 +550,7 @@ namespace TerrariaBuilder.Chat
 		{
 			if (_unloading)
 				return;
+			Interlocked.Exchange(ref _lastPostTicks, DateTime.UtcNow.Ticks);
 			Main.QueueMainThreadAction(() => {
 				if (!_unloading && !Main.gameMenu)
 					Main.NewText(text, color);
