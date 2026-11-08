@@ -24,8 +24,15 @@ namespace TerrariaBuilder.Commands
 
 			switch (sub) {
 				case "":
+					if (Main.netMode != NetmodeID.SinglePlayer) {
+						caller.Reply("Asking Claude from chat only works in single-player for now.", ChatColors.Warn);
+						return;
+					}
+					UI.EditorSystem.Open();
+					return;
+
 				case "help":
-					caller.Reply("Ask Claude to build: /mcp build me a small wooden house to my right", ChatColors.Info);
+					caller.Reply("Ask Claude to build: /mcp build me a small wooden house to my right   (/mcp alone opens a bigger text box)", ChatColors.Info);
 					caller.Reply("  /mcp undo  take back Claude's last request (/mcp undo step: one build)     /mcp stop  stop Claude mid-request", ChatColors.Info);
 					caller.Reply("  /mcp new  start a fresh conversation     /mcp status  what's running", ChatColors.Info);
 					return;
