@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Map;
 using TerrariaBuilder.Bridge;
+using TerrariaBuilder.Building;
 
 namespace TerrariaBuilder.World
 {
@@ -22,6 +23,8 @@ namespace TerrariaBuilder.World
 		{
 			public TileRect Area;
 			public Color[] Colors;
+			public Shape[] Shapes;     // per tile: Full, Half or a slope (drawn as a triangle at scale 3+)
+			public Color[] Behind;     // for shaped tiles: the colour of the cut-away part
 			public TileRect? Player;
 			public string Error;
 		}
@@ -53,7 +56,8 @@ namespace TerrariaBuilder.World
 				["image_size"] = new JsonObject { ["width"] = area.Width * s, ["height"] = area.Height * s },
 				["how_to_read"] =
 					$"Each tile is a {s} x {s} pixel square in the game's map colours. The top-left pixel is tile ({area.Left}, {area.Top}). " +
-					(s >= 3 ? $"Faint lines mark every x and y that is a multiple of {GridEvery}. " : "") +
+					(s >= 3 ? $"Faint lines mark every x and y that is a multiple of {GridEvery}. " +
+						"Sloped and half blocks are drawn in their real shape (a triangle or a half square), so you can check that roof edges slope the right way. " : "") +
 					"The player, if in view, is outlined in magenta.",
 				["player_in_area"] = cap.Player?.ToBoxJson(),
 			});
@@ -67,11 +71,18 @@ namespace TerrariaBuilder.World
 			if (!TileRect.TryClipToWorld(x, y, width, height, out TileRect area))
 				return new Capture { Error = "that area is entirely outside the world" };
 
-			var colors = new Color[area.Width * area.Height];
+			int n = area.Width * area.Height;
+			var colors = new Color[n];
+			var shapes = new Shape[n];
+			var behind = new Color[n];
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
-					MapTile mapTile = MapHelper.CreateMapTile(i, j, 255);
-					colors[(j - area.Top) * area.Width + (i - area.Left)] = MapHelper.GetMapTileXnaColor(ref mapTile);
+					int k = (j - area.Top) * area.Width + (i - area.Left);
+					colors[k] = MapColor(i, j);
+					Tile t = Main.tile[i, j];
+					shapes[k] = t.HasTile ? Shapes.Of(t) : Shape.Full;
+					if (shapes[k] != Shape.Full)
+						behind[k] = BehindColor(i, j, colors[k]);
 				}
 			}
 
@@ -79,9 +90,42 @@ namespace TerrariaBuilder.World
 			return new Capture {
 				Area = area,
 				Colors = colors,
+				Shapes = shapes,
+				Behind = behind,
 				Player = body.Intersects(area) ? body : null,
 			};
 		}
+
+		private static Color MapColor(int i, int j)
+		{
+			MapTile mapTile = MapHelper.CreateMapTile(i, j, 255);
+			return MapHelper.GetMapTileXnaColor(ref mapTile);
+		}
+
+		// What shows through the cut-away part of a sloped or half block: the nearest neighbour that
+		// isn't a solid block (above first, as for a roof against the sky), else a darker shade.
+		private static Color BehindColor(int i, int j, Color own)
+		{
+			foreach ((int dx, int dy) in new[] { (0, -1), (-1, 0), (1, 0), (0, 1) }) {
+				int x = i + dx, y = j + dy;
+				if (!WorldGen.InWorld(x, y))
+					continue;
+				Tile n = Main.tile[x, y];
+				if (!n.HasTile || !Main.tileSolid[n.TileType] || Main.tileSolidTop[n.TileType])
+					return MapColor(x, y);
+			}
+			return new Color((byte)(own.R * 0.45f), (byte)(own.G * 0.45f), (byte)(own.B * 0.45f));
+		}
+
+		// Is pixel (px, py) of an s x s tile part of the block, for this shape?
+		private static bool Solid(Shape shape, int px, int py, int s) => shape switch {
+			Shape.BottomRight => px + py >= s - 1,   // ◢
+			Shape.BottomLeft => py >= px,            // ◣
+			Shape.TopRight => px >= py,              // ◥
+			Shape.TopLeft => px + py <= s - 1,       // ◤
+			Shape.Half => py >= s / 2,
+			_ => true,
+		};
 
 		// Listener thread: scale up, draw grid lines and the player outline, encode as PNG.
 		private static byte[] Draw(Capture cap, int s)
@@ -94,13 +138,16 @@ namespace TerrariaBuilder.World
 				bool gridRow = s >= 3 && (area.Top + ty) % GridEvery == 0;
 				for (int tx = 0; tx < area.Width; tx++) {
 					bool gridCol = s >= 3 && (area.Left + tx) % GridEvery == 0;
-					Color c = cap.Colors[ty * area.Width + tx];
-					Color line = GridShade(c);
+					int k = ty * area.Width + tx;
+					Color c = cap.Colors[k];
+					Shape shape = s >= 3 ? cap.Shapes[k] : Shape.Full;
+					Color back = cap.Behind[k];
 
 					for (int py = 0; py < s; py++) {
 						int rowStart = ((ty * s + py) * w + tx * s) * 3;
 						for (int px = 0; px < s; px++) {
-							Color pc = (gridRow && py == 0) || (gridCol && px == 0) ? line : c;
+							Color fill = shape == Shape.Full || Solid(shape, px, py, s) ? c : back;
+							Color pc = (gridRow && py == 0) || (gridCol && px == 0) ? GridShade(fill) : fill;
 							int o = rowStart + px * 3;
 							rgb[o] = pc.R;
 							rgb[o + 1] = pc.G;

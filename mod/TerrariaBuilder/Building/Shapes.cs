@@ -10,6 +10,12 @@ namespace TerrariaBuilder.Building
 	//   top-right    ◥  (ceiling slopes)
 	//   top-left     ◤
 	//   half             a half-height block
+	//
+	// The game's SlopeType names say the same thing: SlopeDownRight is the bottom-right corner
+	// solid (◢). Proof from the game's own code: world generation's "smooth world" step gives a
+	// tile with open space above and to its left, and ground below-left and to its right (the
+	// left edge of a rise), SlopeTile(x, y, 2) = SlopeDownRight. Phases 4 to 7 had these mapped
+	// crosswise, which made every roof built from the instructions spiked (fixed Nov 8).
 	internal enum Shape : byte { Keep, Full, Half, BottomRight, BottomLeft, TopRight, TopLeft }
 
 	internal static class Shapes
@@ -43,6 +49,8 @@ namespace TerrariaBuilder.Building
 		{
 			if (TileID.Sets.Platforms[tileType] && shape is Shape.TopRight or Shape.TopLeft)
 				return "platforms can only be full, half, bottom-right or bottom-left (stairs)";
+			if (Main.tileRope[tileType] && shape is not (Shape.Keep or Shape.Full))
+				return "ropes and chains can't be sloped or halved";
 			return null;
 		}
 
@@ -51,10 +59,10 @@ namespace TerrariaBuilder.Building
 			if (t.IsHalfBlock)
 				return Shape.Half;
 			return t.Slope switch {
-				SlopeType.SlopeDownLeft => Shape.BottomRight,
-				SlopeType.SlopeDownRight => Shape.BottomLeft,
-				SlopeType.SlopeUpLeft => Shape.TopRight,
-				SlopeType.SlopeUpRight => Shape.TopLeft,
+				SlopeType.SlopeDownRight => Shape.BottomRight,
+				SlopeType.SlopeDownLeft => Shape.BottomLeft,
+				SlopeType.SlopeUpRight => Shape.TopRight,
+				SlopeType.SlopeUpLeft => Shape.TopLeft,
 				_ => Shape.Full,
 			};
 		}
@@ -65,10 +73,10 @@ namespace TerrariaBuilder.Building
 				return;
 			t.IsHalfBlock = shape == Shape.Half;
 			t.Slope = shape switch {
-				Shape.BottomRight => SlopeType.SlopeDownLeft,
-				Shape.BottomLeft => SlopeType.SlopeDownRight,
-				Shape.TopRight => SlopeType.SlopeUpLeft,
-				Shape.TopLeft => SlopeType.SlopeUpRight,
+				Shape.BottomRight => SlopeType.SlopeDownRight,
+				Shape.BottomLeft => SlopeType.SlopeDownLeft,
+				Shape.TopRight => SlopeType.SlopeUpRight,
+				Shape.TopLeft => SlopeType.SlopeUpLeft,
 				_ => SlopeType.Solid,
 			};
 		}

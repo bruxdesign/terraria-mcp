@@ -31,8 +31,14 @@ Building:
 - Name blocks and walls by their in-game item names ("Gray Brick", "Red Brick", "Wood",
   "Wood Platform", "Ebonwood Platform", "Wood Wall", "Stone Slab"). Case and spaces don't matter.
   lookup_items searches names; an unknown name also returns close matches.
-- Slopes are named by the corner that stays solid: bottom-right (◢, left side of a roof),
-  bottom-left (◣, right side of a roof), top-right (◥), top-left (◤), or half.
+- Slopes are named by the corner that stays solid: bottom-right (◢), bottom-left (◣),
+  top-right (◥), top-left (◤), or half. A pitched roof (shaped like an upside-down V) uses bottom-right (◢) on every
+  outer tile of its LEFT side and bottom-left (◣) on every outer tile of its RIGHT side, so
+  each side is one smooth slant; the peak can be a full block or a half block. render_area
+  draws slopes in their real shape (at scale 3 and up): check a roof with it after building.
+- Ropes and chains (Rope, Chain, Vine Rope, Silk Rope, Web Rope) are climbable: place them like
+  blocks (set_tiles, or a blueprint's tiles layer), one tile per segment in a vertical line,
+  e.g. to reach a raised or floating build. They can't be sloped.
 - Paint: Red, Deep Red, White, Black, Gray, Brown, Blue, Sky Blue, Green, Yellow, Orange,
   Purple, Pink, Teal, Cyan, Lime, Violet, Shadow, Negative, and Deep versions; "none" removes it.
 - Each call either passes all safety checks and runs, or changes nothing and says what's in the
