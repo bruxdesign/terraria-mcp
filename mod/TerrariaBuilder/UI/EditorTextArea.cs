@@ -316,10 +316,9 @@ namespace TerrariaBuilder.UI
 			}
 			if (Fire(ks, Keys.Y))
 				Buffer.Redo();
-			if (Pressed(ks, Keys.Enter)) {
-				_editor.Note("Ctrl+Enter (send comes in E3)");
-				_editor.Flash("sending from the editor comes in the next step");
-			}
+			// Ctrl+Enter sends. Read from the keyboard: the game never flags Enter while Ctrl is held (E1).
+			if (Pressed(ks, Keys.Enter))
+				_editor.SendOrStop(fromKeyboard: true);
 		}
 
 		private static void CopyToClipboard(string text)

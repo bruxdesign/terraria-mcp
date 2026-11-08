@@ -123,6 +123,20 @@ namespace TerrariaBuilder.UI
 			}
 		}
 
+		// Keeps the request you last sent in last-request.txt next to the draft, so a long brief
+		// isn't lost if the build fails (in the editor, Ctrl+Z after sending also brings it back).
+		public static void SaveLastRequest(string text)
+		{
+			try {
+				string path = Path.Combine(Path.GetDirectoryName(DraftPath), "last-request.txt");
+				Directory.CreateDirectory(Path.GetDirectoryName(path));
+				File.WriteAllText(path, text.Replace("\n", Environment.NewLine));
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+				ModContent.GetInstance<TerrariaBuilder>().Logger.Warn($"Request editor: couldn't save the last request: {e.Message}");
+			}
+		}
+
 		// Writes to a temporary file and swaps it in, so a crash mid-save can't leave half a draft.
 		// A failure (e.g. another program holding the file) is logged once and retried on the next save.
 		private static void SaveDraft()

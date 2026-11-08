@@ -32,7 +32,14 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - `UI/RequestEditorState.cs` is the window; `UI/EditorTextArea.cs` handles input and drawing; `UI/EditorSystem.cs` handles opening, the hotkey and the draft file.
   - The draft save falls back to a direct write if a file-sync app or antivirus refuses the rename (tModLoader's own settings save hits that in the same folder).
   - `editor_state` also reports per-key diagnostics (path, focus, queued characters, text input on/off).
-- **Next: E3.** Sending: Send button and Ctrl+Enter (read from the keyboard state, see E1), the status line with Stop and New, and the chat echo.
+- **E3: done (Nov 8), branch `editor/e3-send`.** Passed the test in game. You wrote a request in the editor and sent it ("a floating house roughly 40 blocks up with a way to get there… some gold accessories"). Chat echoed it, and Claude built a floating gray brick house with gold trim and furniture, checked it was valid housing, added a golden-platform ladder, and replied (92.7 s, 10 steps). What's in it:
+  - Send button and Ctrl+Enter. Ctrl+Enter is read from the keyboard state, and it only ever sends, so it can't stop a running build.
+  - The status line (idle / conversation open / working N s); Send turns into Stop while Claude works.
+  - New (fresh conversation) and Clear (undoable).
+  - The draft is cleared on send as an undoable edit, so Ctrl+Z brings the request back. The request is also kept in `last-request.txt` next to the draft.
+  - One send path, `Chat/AskClaude.cs`, for both the editor and `/mcp <text>`: the same checks, the same chat echo ("You asked Claude: …"), and one 8,000-character limit (`/mcp` was 2,000).
+  - Follow-up for the builder, not the editor: Claude couldn't place **Rope**. Ropes and chains are neither furniture nor buildable blocks, so `place_furniture` and `set_tiles` both refuse them, and it used golden platforms instead.
+- **Next (optional): E4.** Pick from the polish list below.
 
 ## The problem
 
