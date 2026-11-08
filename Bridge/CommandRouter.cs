@@ -87,7 +87,7 @@ namespace TerrariaBuilder.Bridge
 			return OnMain(() => {
 				if (Main.gameMenu)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
-				Main.NewText($"[Claude] {text}", ChatColors.Info);
+				Main.NewText($"[Claude] {text}", ChatColors.Claude);
 				return CommandResult.Success("ok");
 			});
 		}
