@@ -19,7 +19,12 @@ Nov 7, 2026 · @bruxdesign · revision 2
   - Style: a default building style (medieval, editable in Mod Configuration) and design guidance in the system prompt (foundation, trim, sloped roofs, windows, light, few large blueprint calls).
   - Speed pass (same watchtower request, launched like the mod): Opus 5.5 at default effort 100 s / 8 tool calls (best looking); **Opus at medium effort 60 s / 4 tool calls, similar quality (now the default)**; Sonnet 5.5 24 s, plainer and it didn't check its work. Effort and model are settings.
   - Mod icon (icon.png, icon_small.png); the missing-icon warning is gone.
-  - Still open: the AssemblyLoadContext "still using memory" warning on reload (a small leak per Build + Reload); Claude sometimes sends a blueprint too big to be valid JSON and has to resend it (it recovers on its own).
+  - Still open:
+    - The AssemblyLoadContext "still using memory" warning on reload (a small leak per Build + Reload).
+    - Claude sometimes sends a blueprint too big to be valid JSON and has to resend it (it recovers on its own).
+    - Found Nov 8: the builder can't place **ropes or chains** (they're neither furniture nor buildable blocks).
+    - Found Nov 8: **roof edges come out "spiked upward"**: Claude slopes the roof's outer edges the wrong way round (your requests at 10:09 and 10:23).
+- **In-game request editor (Nov 8):** `/mcp` alone or a hotkey opens a multi-line editor in game, with history and controller support. See `In-Game Request Editor Plan.md`.
 - **Next: phase 8 (parked).** Multiplayer, only if you want it. Otherwise the builder is complete for single-player.
 
 ## What changed from the first draft

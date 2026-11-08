@@ -263,10 +263,19 @@ namespace TerrariaBuilder.UI
 				Buffer.Left(word: ctrl, extend: shift);
 			if (Fire(ks, Keys.Right))
 				Buffer.Right(word: ctrl, extend: shift);
-			if (Fire(ks, Keys.Up))
-				MoveLines(-1, shift);
-			if (Fire(ks, Keys.Down))
-				MoveLines(1, shift);
+			bool alt = ks.IsKeyDown(Keys.LeftAlt) || ks.IsKeyDown(Keys.RightAlt);
+			if (Fire(ks, Keys.Up)) {
+				if (alt)
+					_editor.HistoryOlder();
+				else
+					MoveLines(-1, shift);
+			}
+			if (Fire(ks, Keys.Down)) {
+				if (alt)
+					_editor.HistoryNewer();
+				else
+					MoveLines(1, shift);
+			}
 			if (Fire(ks, Keys.PageUp))
 				MoveLines(-VisibleLines, shift);
 			if (Fire(ks, Keys.PageDown))

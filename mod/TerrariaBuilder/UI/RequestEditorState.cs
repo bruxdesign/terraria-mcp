@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Terraria;
 using Terraria.GameContent.UI.Elements;
 using Terraria.GameInput;
@@ -19,9 +20,14 @@ namespace TerrariaBuilder.UI
 		public readonly List<string> Events = new();   // recent notable input, readable with editor_state
 		internal bool WaitForRelease;
 
+		private const string KeyboardHints = "Enter: new line · Ctrl+Enter: send · Ctrl+Z: undo · Alt+Up/Down: history · Esc: close";
+		private const string GamepadHints = "A: type · Y: send · X: stop · B: close · D-pad up/down: history";
+
 		private EditorTextArea _area;
-		private UIText _counter, _status;
-		private UITextPanel<string> _send, _new, _clear;
+		private UIText _counter, _status, _keys;
+		private UITextPanel<string> _send, _new, _clear, _older, _newer;
+		private GamePadState _prevPad;
+		private int _historyVersion = -1;   // Buffer.Version right after a recall (to notice edits)
 		private string _flash;
 		private double _flashUntil;
 
@@ -41,9 +47,20 @@ namespace TerrariaBuilder.UI
 			Append(panel);
 
 			panel.Append(new UIText("Ask Claude", 1f));
-			var closeHint = new UIText("Esc closes · your draft is kept", 0.8f) { HAlign = 1f, TextColor = new Color(170, 170, 190) };
-			closeHint.Top.Set(4, 0);
-			panel.Append(closeHint);
+			// History: earlier requests, to edit and resend.
+			_newer = Button("Newer", 80, 0, (_, _) => HistoryNewer());
+			_older = Button("Older", 80, 86, (_, _) => HistoryOlder());
+			_newer.VAlign = _older.VAlign = 0f;
+			_newer.Height.Set(26, 0);
+			_older.Height.Set(26, 0);
+			_newer.Top.Set(-4, 0);
+			_older.Top.Set(-4, 0);
+			panel.Append(_newer);
+			panel.Append(_older);
+			var historyLabel = new UIText("History:", 0.8f) { HAlign = 1f, TextColor = new Color(170, 170, 190) };
+			historyLabel.Left.Set(-176, 0);
+			historyLabel.Top.Set(3, 0);
+			panel.Append(historyLabel);
 
 			const float top = 30, bottom = 72;   // room for the title, and for the two rows under the text
 			var scrollbar = new UIScrollbar();
@@ -62,11 +79,11 @@ namespace TerrariaBuilder.UI
 			_counter = new UIText("", 0.8f) { VAlign = 1f };
 			_counter.Top.Set(-44, 0);
 			panel.Append(_counter);
-			var keys = new UIText("Enter: new line · Ctrl+Enter: send · Ctrl+Z: undo · Shift+arrows: select", 0.75f) {
+			_keys = new UIText(KeyboardHints, 0.75f) {
 				HAlign = 1f, VAlign = 1f, TextColor = new Color(150, 150, 170),
 			};
-			keys.Top.Set(-45, 0);
-			panel.Append(keys);
+			_keys.Top.Set(-45, 0);
+			panel.Append(_keys);
 
 			// Row 2: Claude's status, buttons.
 			_status = new UIText("", 0.85f) { VAlign = 1f };
@@ -117,7 +134,7 @@ namespace TerrariaBuilder.UI
 				return;
 			}
 			Note($"sent {text.Length:N0} characters");
-			EditorSystem.SaveLastRequest(text);
+			EditorSystem.RecordSent(text);
 			// Clear as an edit, not SetText, so Ctrl+Z brings the request back if you need it.
 			Buffer.SelectAll();
 			Buffer.DeleteSelection();
@@ -139,6 +156,80 @@ namespace TerrariaBuilder.UI
 			Flash(why ?? "the next request starts a fresh conversation");
 		}
 
+		// Older / Newer (buttons, Alt+Up/Down, D-pad). A recalled request replaces the text as an
+		// undoable edit; your unsent draft is set aside and comes back after the newest request.
+		// Editing a recalled request makes it your draft, and browsing starts over from it.
+		public void HistoryOlder()
+		{
+			RequestHistory h = EditorSystem.History;
+			if (h == null)
+				return;
+			if (h.Browsing && Buffer.Version != _historyVersion)
+				h.StopBrowsing();
+			string text = h.Older(Buffer.Text);
+			if (text == null) {
+				Flash(h.Count == 0 ? "no sent requests yet" : "that's the oldest request");
+				return;
+			}
+			ShowRecalled(text);
+		}
+
+		public void HistoryNewer()
+		{
+			RequestHistory h = EditorSystem.History;
+			if (h == null)
+				return;
+			if (h.Browsing && Buffer.Version != _historyVersion)
+				h.StopBrowsing();
+			string text = h.Newer();
+			if (text == null) {
+				Flash("this is your current draft");
+				return;
+			}
+			ShowRecalled(text);
+		}
+
+		private void ShowRecalled(string text)
+		{
+			RequestHistory h = EditorSystem.History;
+			Buffer.ReplaceAll(text);
+			_historyVersion = Buffer.Version;
+			if (h.Browsing) {
+				RequestHistory.Entry e = h.Entries[h.Index];
+				Flash($"request {h.Index + 1} of {h.Count}, sent {e.Sent:MMM d, HH:mm}");
+			}
+			else {
+				Flash("back to your draft");
+			}
+		}
+
+		// ---------- controller ----------
+
+		internal void ResetGamepad() => _prevPad = GamePad.GetState(PlayerIndex.One);
+
+		// Read straight from the controller: the game's own button handling is switched off while
+		// the editor is open (EditorPlayer.SetControls).
+		private void HandleGamepad()
+		{
+			GamePadState pad = GamePad.GetState(PlayerIndex.One);
+			bool Pressed(Buttons b) => pad.IsButtonDown(b) && !_prevPad.IsButtonDown(b);
+			if (pad.IsConnected) {
+				if (Pressed(Buttons.A))
+					EditorSystem.OpenVirtualKeyboard();
+				else if (Pressed(Buttons.Y))
+					SendOrStop(fromKeyboard: true);
+				else if (Pressed(Buttons.X) && ClaudeBridge.IsRunning)
+					SendOrStop();
+				else if (Pressed(Buttons.B))
+					EditorSystem.Close();
+				else if (Pressed(Buttons.DPadUp))
+					HistoryOlder();
+				else if (Pressed(Buttons.DPadDown))
+					HistoryNewer();
+			}
+			_prevPad = pad;
+		}
+
 		// ---------- every frame ----------
 
 		// Claim the keyboard and mouse in Update as well as while drawing (see E1/E2 in the plan).
@@ -150,6 +241,10 @@ namespace TerrariaBuilder.UI
 			Main.CurrentInputTextTakerOverride = this;
 			Main.LocalPlayer.mouseInterface = true;
 			PlayerInput.LockVanillaMouseScroll("TerrariaBuilder/RequestEditor");
+
+			HandleGamepad();
+			if (!EditorSystem.IsOpen)
+				return;   // B closed it, or A opened the on-screen keyboard
 
 			int len = Buffer.Length;
 			string counter = $"{len:N0} / {Buffer.MaxLength:N0} characters";
@@ -174,6 +269,10 @@ namespace TerrariaBuilder.UI
 				_status.SetText(ClaudeBridge.HasConversation ? "Claude: idle · conversation open" : "Claude: idle · new conversation");
 				_status.TextColor = new Color(200, 200, 215);
 			}
+			_keys.SetText(PlayerInput.UsingGamepad ? GamepadHints : KeyboardHints);
+			RequestHistory history = EditorSystem.History;
+			_older.TextColor = history != null && history.Index + 1 < history.Count ? Color.White : new Color(130, 130, 150);
+			_newer.TextColor = history != null && history.Browsing ? Color.White : new Color(130, 130, 150);
 			_send.SetText(working ? "Stop" : "Send");
 			_send.TextColor = working || len > 0 ? Color.White : new Color(130, 130, 150);
 			_new.TextColor = !working && ClaudeBridge.HasConversation ? Color.White : new Color(130, 130, 150);

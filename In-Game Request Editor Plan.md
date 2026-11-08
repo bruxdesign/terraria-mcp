@@ -39,7 +39,10 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - The draft is cleared on send as an undoable edit, so Ctrl+Z brings the request back. The request is also kept in `last-request.txt` next to the draft.
   - One send path, `Chat/AskClaude.cs`, for both the editor and `/mcp <text>`: the same checks, the same chat echo ("You asked Claude: …"), and one 8,000-character limit (`/mcp` was 2,000).
   - Follow-up for the builder, not the editor: Claude couldn't place **Rope**. Ropes and chains are neither furniture nor buildable blocks, so `place_furniture` and `set_tiles` both refuse them, and it used golden platforms instead.
-- **Next (optional): E4.** Pick from the polish list below.
+- **E4: done (Nov 8), branch `editor/e4-history-gamepad`.** You chose request history and controller support (the movable panel and templates were skipped for now). Both were checked by you in game.
+  - **History.** The last 20 sent requests are kept in `history.json` next to the draft; E3's `last-request.txt` was brought in once. You browse them with the Older and Newer buttons, Alt+Up/Down, or the D-pad. Your unsent draft is set aside and comes back past the newest request. A recall is an undoable edit, and editing a recalled request makes it the draft. The logic is in `UI/Text/RequestHistory.cs`, with no Terraria code. `TextBuffer.ReplaceAll` was added. 48 unit tests in all.
+  - **Controller.** While the editor is open: A types with the game's on-screen keyboard (`UIVirtualKeyboard`, opened through `IngameFancyUI.OpenUIState`, as the game does for signs), Y sends, X stops Claude, B closes, and the D-pad browses history. The buttons are read straight from `GamePad.GetState`, and the hint line switches when you use a controller. Character controls and triggers are cleared in `ModPlayer.SetControls` while the editor is open, because `WritingText` only blocks the keyboard. On a controller, you open the editor with the hotkey bound to a button; the game disables chat, so `/mcp` isn't available there. The on-screen keyboard has no line-break key; existing line breaks are kept.
+- **Not done (pick up any time):** a movable, resizable panel; starter templates.
 
 ## The problem
 

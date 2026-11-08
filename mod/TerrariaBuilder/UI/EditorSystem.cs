@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Terraria;
+using Terraria.GameContent.UI.States;
 using Terraria.GameInput;
 using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.UI;
+using Terraria.UI.Gamepad;
+using TerrariaBuilder.UI.Text;
 
 namespace TerrariaBuilder.UI
 {
@@ -22,6 +27,7 @@ namespace TerrariaBuilder.UI
 		internal static UserInterface Interface;
 		internal static RequestEditorState State;
 		internal static ModKeybind OpenKey;
+		internal static RequestHistory History;
 
 		private static int _savedVersion = -1;
 		private static double _changedAt;
@@ -41,7 +47,9 @@ namespace TerrariaBuilder.UI
 			Interface = new UserInterface();
 			State = new RequestEditorState();
 			State.Activate();
+			History = new RequestHistory();
 			LoadDraft();
+			LoadHistory();
 		}
 
 		public override void Unload()
@@ -50,6 +58,7 @@ namespace TerrariaBuilder.UI
 			Close();
 			Interface = null;
 			State = null;
+			History = null;
 			OpenKey = null;
 			_savedVersion = _lastSeenVersion = -1;
 		}
@@ -63,6 +72,7 @@ namespace TerrariaBuilder.UI
 			if (text != null)
 				State.Buffer.SetText(text);
 			State.WaitForRelease = true;
+			State.ResetGamepad();
 			Main.clrInput();
 			Interface.SetState(State);
 		}
@@ -123,18 +133,88 @@ namespace TerrariaBuilder.UI
 			}
 		}
 
-		// Keeps the request you last sent in last-request.txt next to the draft, so a long brief
-		// isn't lost if the build fails (in the editor, Ctrl+Z after sending also brings it back).
-		public static void SaveLastRequest(string text)
+		// ---------- request history ----------
+
+		// The last 20 requests sent from the editor, newest first, in history.json next to the draft,
+		// so a long brief isn't lost if the build fails and can be recalled, edited and resent.
+		private static string HistoryPath => Path.Combine(Main.SavePath, "TerrariaBuilder", "history.json");
+		private static string OldLastRequestPath => Path.Combine(Main.SavePath, "TerrariaBuilder", "last-request.txt");
+
+		private void LoadHistory()
 		{
 			try {
-				string path = Path.Combine(Path.GetDirectoryName(DraftPath), "last-request.txt");
-				Directory.CreateDirectory(Path.GetDirectoryName(path));
-				File.WriteAllText(path, text.Replace("\n", Environment.NewLine));
+				if (File.Exists(HistoryPath)) {
+					var entries = new List<RequestHistory.Entry>();
+					if (JsonNode.Parse(File.ReadAllText(HistoryPath)) is JsonArray array) {
+						foreach (JsonNode n in array) {
+							string text = (string)n?["text"];
+							DateTime sent = DateTime.TryParse((string)n?["sent"], out DateTime t) ? t : DateTime.MinValue;
+							if (text != null)
+								entries.Add(new RequestHistory.Entry(sent, text));
+						}
+					}
+					History.Load(entries);
+				}
+				else if (File.Exists(OldLastRequestPath)) {
+					// E3 kept only the last request; bring it into the history once.
+					History.Add(TextBuffer.Normalize(File.ReadAllText(OldLastRequestPath)), File.GetLastWriteTime(OldLastRequestPath));
+					SaveHistory();
+				}
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) {
+				Mod.Logger.Warn($"Request editor: couldn't read the request history ({HistoryPath}): {e.Message}");
+			}
+		}
+
+		// Called when a request is sent from the editor.
+		public static void RecordSent(string text)
+		{
+			History?.Add(text, DateTime.Now);
+			SaveHistory();
+		}
+
+		private static void SaveHistory()
+		{
+			if (History == null)
+				return;
+			var array = new JsonArray();
+			foreach (RequestHistory.Entry e in History.Entries)
+				array.Add(new JsonObject { ["sent"] = e.Sent.ToString("s"), ["text"] = e.Text });
+			try {
+				Directory.CreateDirectory(Path.GetDirectoryName(HistoryPath));
+				File.WriteAllText(HistoryPath, array.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 			}
 			catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-				ModContent.GetInstance<TerrariaBuilder>().Logger.Warn($"Request editor: couldn't save the last request: {e.Message}");
+				ModContent.GetInstance<TerrariaBuilder>().Logger.Warn($"Request editor: couldn't save the request history: {e.Message}");
 			}
+		}
+
+		// ---------- on-screen keyboard (controller) ----------
+
+		// Edits the request with the game's on-screen keyboard, the one it uses for signs on a
+		// controller. The editor hides while it's up and comes back afterwards, with the typed
+		// text (Submit) or unchanged (Cancel). It has no key for line breaks; ones already in the
+		// text are kept.
+		public static void OpenVirtualKeyboard()
+		{
+			if (State == null || !IsOpen)
+				return;
+			string text = State.Buffer.Text;
+			Close();
+			var keyboard = new UIVirtualKeyboard("Ask Claude: describe what to build", text,
+				submitted => {
+					State?.Buffer.ReplaceAll(submitted);
+					IngameFancyUI.Close();
+					Open();
+				},
+				() => {
+					IngameFancyUI.Close();
+					Open();
+				},
+				0, true);
+			keyboard.SetMaxInputLength(TextBuffer.DefaultMaxLength);
+			IngameFancyUI.OpenUIState(keyboard);
+			UILinkPointNavigator.GoToDefaultPage(1);   // put the controller focus on the keyboard, as the game does
 		}
 
 		// Writes to a temporary file and swaps it in, so a crash mid-save can't leave half a draft.
@@ -168,13 +248,27 @@ namespace TerrariaBuilder.UI
 		}
 	}
 
-	// The hotkey. ProcessTriggers doesn't run while the editor has the keyboard, so it only opens it.
+	// The hotkey, and no character controls while the editor is open. The game's "typing" flag only
+	// blocks the keyboard; with a controller, buttons would still jump, use items or switch the
+	// hotbar, so they're cleared here too.
 	public class EditorPlayer : ModPlayer
 	{
 		public override void ProcessTriggers(TriggersSet triggersSet)
 		{
 			if (EditorSystem.OpenKey?.JustPressed == true && !EditorSystem.IsOpen)
 				EditorSystem.Open();
+		}
+
+		public override void SetControls()
+		{
+			if (!EditorSystem.IsOpen)
+				return;
+			Player.controlLeft = Player.controlRight = Player.controlUp = Player.controlDown = false;
+			Player.controlJump = Player.controlUseItem = Player.controlUseTile = Player.controlThrow = false;
+			Player.controlInv = Player.controlHook = Player.controlTorch = Player.controlMount = false;
+			Player.controlQuickHeal = Player.controlQuickMana = Player.controlMap = Player.controlSmart = false;
+			PlayerInput.Triggers.JustPressed.Reset();
+			PlayerInput.Triggers.Current.Reset();
 		}
 	}
 }
