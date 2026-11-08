@@ -1,0 +1,4 @@
+displayName = Terraria Builder
+author = bruxdesign
+version = 0.1.0
+buildIgnore = *.md, .git, .gitignore
