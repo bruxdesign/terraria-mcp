@@ -8,9 +8,13 @@ using TerrariaBuilder.World;
 
 namespace TerrariaBuilder.Building
 {
-	internal enum OpKind { PlaceBlock, RemoveBlock, SetWall, RemoveWall, RemoveLiquid }
+	internal enum OpKind { PlaceBlock, RemoveBlock, ModifyBlock, SetWall, RemoveWall, PaintWall, RemoveLiquid }
 
-	internal readonly record struct EditOp(int X, int Y, OpKind Kind, int Type = 0)
+	// One change to one tile.
+	//   Paint: -1 = leave as is (PlaceBlock/SetWall then mean "unpainted"), 0 = remove paint, 1+ = a paint.
+	//   Shape: Keep = leave as is (PlaceBlock then means "full").
+	//   Style: which variant of a block, e.g. which wood a platform is made of.
+	internal readonly record struct EditOp(int X, int Y, OpKind Kind, int Type = 0, int Style = 0, int Paint = -1, Shape Shape = Shape.Keep)
 	{
 		public bool TouchesBlock => Kind is OpKind.PlaceBlock or OpKind.RemoveBlock;
 	}
@@ -61,7 +65,7 @@ namespace TerrariaBuilder.Building
 			int failed = 0;
 
 			foreach (EditOp op in ops) {
-				switch (Run(op)) {
+				switch (Run(op, out string why)) {
 					case Outcome.Changed:
 						changed++;
 						break;
@@ -71,7 +75,7 @@ namespace TerrariaBuilder.Building
 					default:
 						failed++;
 						if (failures.Count < MaxReported)
-							failures.Add(new JsonObject { ["x"] = op.X, ["y"] = op.Y, ["what"] = op.Kind.ToString() });
+							failures.Add(new JsonObject { ["x"] = op.X, ["y"] = op.Y, ["what"] = op.Kind.ToString(), ["why"] = why });
 						break;
 				}
 			}
@@ -113,7 +117,9 @@ namespace TerrariaBuilder.Building
 			}
 
 			foreach (EditOp op in ops) {
-				if (guarded.TryGetValue(Protection.Key(op.X, op.Y), out string what))
+				// Painting can't break anything, so it's allowed on protected objects too.
+				bool paintOnly = op.Kind == OpKind.PaintWall || (op.Kind == OpKind.ModifyBlock && op.Shape == Shape.Keep);
+				if (!paintOnly && guarded.TryGetValue(Protection.Key(op.X, op.Y), out string what))
 					Report(op.X, op.Y, $"({op.X}, {op.Y}) is part of a {what}");
 
 				if (op.TouchesBlock) {
@@ -143,40 +149,97 @@ namespace TerrariaBuilder.Building
 
 		private enum Outcome { Changed, Unchanged, Failed }
 
-		private static Outcome Run(EditOp op)
+		private static Outcome Run(EditOp op, out string why)
 		{
+			why = null;
 			Tile t = Main.tile[op.X, op.Y];
 			switch (op.Kind) {
 				case OpKind.PlaceBlock: {
-					if (t.HasTile && t.TileType == op.Type && !t.IsActuated && !t.IsHalfBlock && t.Slope == SlopeType.Solid)
+					Shape shape = op.Shape == Shape.Keep ? Shape.Full : op.Shape;
+					int paint = op.Paint < 0 ? PaintID.None : op.Paint;
+					bool sameStyle = !TileID.Sets.Platforms[op.Type] || t.TileFrameY / 18 == op.Style;
+					if (t.HasTile && t.TileType == op.Type && sameStyle && !t.IsActuated && Shapes.Of(t) == shape && t.TileColor == paint)
 						return Outcome.Unchanged;
+
 					if (t.HasTile) {
 						WorldGen.KillTile(op.X, op.Y, fail: false, effectOnly: false, noItem: true);
-						if (t.HasTile)
+						if (t.HasTile) {
+							why = "the block there couldn't be removed";
 							return Outcome.Failed;
+						}
 					}
-					bool placed = WorldGen.PlaceTile(op.X, op.Y, op.Type, mute: true, forced: true);
-					return placed && t.HasTile && t.TileType == op.Type ? Outcome.Changed : Outcome.Failed;
+					bool placed = WorldGen.PlaceTile(op.X, op.Y, op.Type, mute: true, forced: true, style: op.Style);
+					if (!placed || !t.HasTile || t.TileType != op.Type) {
+						why = "the game refused to place it here";
+						return Outcome.Failed;
+					}
+					Shapes.Apply(t, shape);
+					t.TileColor = (byte)paint;
+					WorldGen.SquareTileFrame(op.X, op.Y, true);
+					return Outcome.Changed;
 				}
 
 				case OpKind.RemoveBlock:
 					if (!t.HasTile)
 						return Outcome.Unchanged;
 					WorldGen.KillTile(op.X, op.Y, fail: false, effectOnly: false, noItem: true);
-					return t.HasTile ? Outcome.Failed : Outcome.Changed;
+					if (t.HasTile) {
+						why = "the block couldn't be removed";
+						return Outcome.Failed;
+					}
+					return Outcome.Changed;
 
-				case OpKind.SetWall:
-					if (t.WallType == op.Type)
+				case OpKind.ModifyBlock: {
+					if (!t.HasTile) {
+						why = "there's no block here to paint or reshape";
+						return Outcome.Failed;
+					}
+					bool shapeSame = op.Shape == Shape.Keep || Shapes.Of(t) == op.Shape;
+					bool paintSame = op.Paint < 0 || t.TileColor == op.Paint;
+					if (shapeSame && paintSame)
+						return Outcome.Unchanged;
+					if (op.Shape != Shape.Keep && !Names.IsBuildableBlock(t.TileType)) {
+						why = $"{WorldQuery.TileName(t.TileType)} can't be sloped";
+						return Outcome.Failed;
+					}
+					string notAllowed = op.Shape == Shape.Keep ? null : Shapes.CheckAllowed(t.TileType, op.Shape);
+					if (notAllowed != null) {
+						why = notAllowed;
+						return Outcome.Failed;
+					}
+					Shapes.Apply(t, op.Shape);
+					if (op.Paint >= 0)
+						t.TileColor = (byte)op.Paint;
+					WorldGen.SquareTileFrame(op.X, op.Y, true);
+					return Outcome.Changed;
+				}
+
+				case OpKind.SetWall: {
+					int paint = op.Paint < 0 ? PaintID.None : op.Paint;
+					if (t.WallType == op.Type && t.WallColor == paint)
 						return Outcome.Unchanged;
 					t.WallType = (ushort)op.Type;
+					t.WallColor = (byte)paint;
 					WorldGen.SquareWallFrame(op.X, op.Y, true);
 					return Outcome.Changed;
+				}
 
 				case OpKind.RemoveWall:
 					if (t.WallType == WallID.None)
 						return Outcome.Unchanged;
 					t.WallType = WallID.None;
+					t.WallColor = PaintID.None;
 					WorldGen.SquareWallFrame(op.X, op.Y, true);
+					return Outcome.Changed;
+
+				case OpKind.PaintWall:
+					if (t.WallType == WallID.None) {
+						why = "there's no wall here to paint";
+						return Outcome.Failed;
+					}
+					if (t.WallColor == op.Paint)
+						return Outcome.Unchanged;
+					t.WallColor = (byte)op.Paint;
 					return Outcome.Changed;
 
 				case OpKind.RemoveLiquid:
@@ -187,6 +250,7 @@ namespace TerrariaBuilder.Building
 					return Outcome.Changed;
 
 				default:
+					why = "unknown edit";
 					return Outcome.Failed;
 			}
 		}

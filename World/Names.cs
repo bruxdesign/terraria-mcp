@@ -8,51 +8,198 @@ using Terraria.ModLoader;
 
 namespace TerrariaBuilder.World
 {
-	// Turns "GrayBrick", "gray brick", "38" or 38 into a game ID. Case, spaces and
+	// What a placeable item puts in the world.
+	internal sealed record ItemInfo(int Id, string Name, string Key, int Tile, int Style, int Wall);
+
+	// Turns names into game IDs. Accepts in-game item names ("Red Brick", "Ebonwood Platform",
+	// "Wood Wall"), internal names ("RedBrick", "Platforms"), or numeric IDs. Case, spaces and
 	// punctuation don't matter. Unknown names get a short list of close matches.
+	// Must run on the main thread (item names come from the game's language files).
 	internal static class Names
 	{
 		private static Dictionary<string, int> _tiles;
 		private static Dictionary<string, int> _walls;
+		private static List<ItemInfo> _items;
+		private static Dictionary<string, ItemInfo> _blockItems;
+		private static Dictionary<string, ItemInfo> _wallItems;
 
 		public static void Reset()
 		{
 			_tiles = null;
 			_walls = null;
+			_items = null;
+			_blockItems = null;
+			_wallItems = null;
 		}
 
 		// A block or platform that can be placed one tile at a time.
 		public static bool IsBuildableBlock(int type) =>
-			TileID.Sets.Platforms[type] || (Main.tileSolid[type] && !Main.tileFrameImportant[type]);
+			type >= 0 && (TileID.Sets.Platforms[type] || (Main.tileSolid[type] && !Main.tileFrameImportant[type]));
 
-		public static bool TryResolveBlock(JsonNode node, out int type, out string error)
+		public static IReadOnlyList<ItemInfo> Items
 		{
+			get {
+				EnsureItems();
+				return _items;
+			}
+		}
+
+		// ---------- blocks ----------
+
+		public static bool TryResolveBlock(JsonNode node, out int type, out int style, out string error)
+		{
+			EnsureItems();
 			_tiles ??= BuildIndex(TileLoader.TileCount, WorldQuery.TileName);
-			if (!TryResolve(node, _tiles, 0, TileLoader.TileCount, WorldQuery.TileName, "block", out type, out error))
+			type = -1;
+			style = 0;
+
+			if (!TryGetText(node, "block", out string text, out int? id, out error))
 				return false;
+
+			if (id.HasValue) {
+				if (!CheckId(id.Value, 0, TileLoader.TileCount, "block", out type, out error))
+					return false;
+			}
+			else {
+				string key = Normalize(text);
+				if (_blockItems.TryGetValue(key, out ItemInfo item)) {
+					type = item.Tile;
+					style = item.Style;
+				}
+				else if (!_tiles.TryGetValue(key, out type)) {
+					error = NotFound("block", text, key,
+						_blockItems.Values.Select(i => (i.Key, Label: $"{i.Name}"))
+							.Concat(_tiles.Select(kv => (kv.Key, Label: $"{WorldQuery.TileName(kv.Value)} ({kv.Value})"))));
+					return false;
+				}
+			}
+
 			if (!IsBuildableBlock(type)) {
-				error = $"{WorldQuery.TileName(type)} ({type}) isn't a plain block or platform. Furniture and decorations come in a later phase.";
+				error = $"{WorldQuery.TileName(type)} ({type}) isn't a plain block or platform. Furniture and decorations are placed with place_furniture (a later phase).";
 				return false;
 			}
 			return true;
 		}
 
+		// ---------- walls ----------
+
 		public static bool TryResolveWall(JsonNode node, out int type, out string error)
 		{
+			EnsureItems();
 			_walls ??= BuildIndex(WallLoader.WallCount, WorldQuery.WallName);
-			return TryResolve(node, _walls, 1, WallLoader.WallCount, WorldQuery.WallName, "wall", out type, out error);
+			type = -1;
+
+			if (!TryGetText(node, "wall", out string text, out int? id, out error))
+				return false;
+			if (id.HasValue)
+				return CheckId(id.Value, 1, WallLoader.WallCount, "wall", out type, out error);
+
+			string key = Normalize(text);
+			if (_wallItems.TryGetValue(key, out ItemInfo item)) {
+				type = item.Wall;
+				return true;
+			}
+			if (_walls.TryGetValue(key, out type) && type > 0)
+				return true;
+
+			error = NotFound("wall", text, key,
+				_wallItems.Values.Select(i => (i.Key, Label: i.Name))
+					.Concat(_walls.Where(kv => kv.Value > 0).Select(kv => (kv.Key, Label: $"{WorldQuery.WallName(kv.Value)} ({kv.Value})"))));
+			type = -1;
+			return false;
 		}
 
-		private static bool TryResolve(JsonNode node, Dictionary<string, int> index, int min, int count,
-			Func<int, string> nameOf, string kind, out int type, out string error)
-		{
-			type = -1;
-			error = null;
+		// ---------- paint ----------
 
-			string text = null;
+		private static readonly string[] PaintNames = {
+			"None", "Red", "Orange", "Yellow", "Lime", "Green", "Teal", "Cyan", "Sky Blue", "Blue",
+			"Purple", "Violet", "Pink", "Deep Red", "Deep Orange", "Deep Yellow", "Deep Lime", "Deep Green",
+			"Deep Teal", "Deep Cyan", "Deep Sky Blue", "Deep Blue", "Deep Purple", "Deep Violet", "Deep Pink",
+			"Black", "White", "Gray", "Brown", "Shadow", "Negative",
+		};
+
+		public static string PaintName(int paint) =>
+			paint >= 0 && paint < PaintNames.Length ? PaintNames[paint] : $"Paint{paint}";
+
+		public static bool TryResolvePaint(JsonNode node, out int paint, out string error)
+		{
+			paint = -1;
+			if (!TryGetText(node, "paint", out string text, out int? id, out error))
+				return false;
+			if (id.HasValue)
+				return CheckId(id.Value, 0, PaintNames.Length, "paint", out paint, out error);
+
+			string key = Normalize(text).Replace("paint", "");
+			if (key is "" or "no" or "clear")
+				key = "none";
+			if (key == "grey")
+				key = "gray";
+			for (int p = 0; p < PaintNames.Length; p++) {
+				if (Normalize(PaintNames[p]) == key) {
+					paint = p;
+					return true;
+				}
+			}
+			error = $"no paint called \"{text}\"; choose from: {string.Join(", ", PaintNames)}";
+			return false;
+		}
+
+		// ---------- searching (lookup_items) ----------
+
+		// Lower is better: 0 exact, 1 starts with, 2 contains, 3+ a few typos away. -1 = no match.
+		public static int MatchScore(string query, string key)
+		{
+			if (key == query) return 0;
+			if (key.StartsWith(query)) return 1;
+			if (key.Contains(query)) return 2;
+			int d = Distance(query, key);
+			return d <= Math.Max(2, query.Length / 3) ? 3 + d : -1;
+		}
+
+		public static string Normalize(string s) =>
+			new string(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+		// ---------- internals ----------
+
+		private static void EnsureItems()
+		{
+			if (_items != null)
+				return;
+
+			var items = new List<ItemInfo>();
+			var blockItems = new Dictionary<string, ItemInfo>();
+			var wallItems = new Dictionary<string, ItemInfo>();
+
+			for (int i = 1; i < ItemLoader.ItemCount; i++) {
+				if (!ContentSamples.ItemsByType.TryGetValue(i, out Item sample))
+					continue;
+				string name = Lang.GetItemNameValue(i);
+				if (string.IsNullOrWhiteSpace(name))
+					continue;
+
+				var info = new ItemInfo(i, name, Normalize(name), sample.createTile, sample.placeStyle, sample.createWall);
+				items.Add(info);
+				if (IsBuildableBlock(info.Tile))
+					blockItems.TryAdd(info.Key, info);
+				if (info.Wall > 0)
+					wallItems.TryAdd(info.Key, info);
+			}
+
+			_items = items;
+			_blockItems = blockItems;
+			_wallItems = wallItems;
+		}
+
+		private static bool TryGetText(JsonNode node, string kind, out string text, out int? id, out string error)
+		{
+			text = null;
+			id = null;
+			error = null;
 			if (node is JsonValue v) {
-				if (v.TryGetValue(out int id))
-					return CheckId(id, min, count, kind, out type, out error);
+				if (v.TryGetValue(out int n)) {
+					id = n;
+					return true;
+				}
 				if (v.TryGetValue(out string s))
 					text = s.Trim();
 			}
@@ -61,26 +208,22 @@ namespace TerrariaBuilder.World
 				return false;
 			}
 			if (int.TryParse(text, out int parsed))
-				return CheckId(parsed, min, count, kind, out type, out error);
+				id = parsed;
+			return true;
+		}
 
-			string key = Normalize(text);
-			if (index.TryGetValue(key, out type))
-				return true;
-
-			// Close matches: names containing what was typed, then names within a few typos of it.
-			int maxTypos = Math.Max(2, key.Length / 3); // 2 covers swapped letters ("stoen" -> "stone")
-			List<string> close = index
-				.Select(kv => (kv.Value, Score: kv.Key.Contains(key) ? 0 : 1 + Distance(key, kv.Key)))
-				.Where(m => m.Score == 0 || m.Score - 1 <= maxTypos)
-				.OrderBy(m => m.Score)
-				.Select(m => m.Value)
+		private static string NotFound(string kind, string text, string key, IEnumerable<(string Key, string Label)> candidates)
+		{
+			List<string> close = candidates
+				.Select(c => (c.Label, Score: MatchScore(key, c.Key)))
+				.Where(c => c.Score >= 0)
+				.OrderBy(c => c.Score)
+				.Select(c => c.Label)
 				.Distinct()
 				.Take(8)
-				.Select(id => $"{nameOf(id)} ({id})")
 				.ToList();
-			error = $"no {kind} called \"{text}\"" + (close.Count > 0 ? $"; close matches: {string.Join(", ", close)}" : "");
-			type = -1;
-			return false;
+			return $"no {kind} called \"{text}\"" +
+				(close.Count > 0 ? $"; close matches: {string.Join(", ", close)}" : "; try lookup_items to search");
 		}
 
 		private static bool CheckId(int id, int min, int count, string kind, out int type, out string error)
@@ -127,8 +270,5 @@ namespace TerrariaBuilder.World
 			}
 			return prev[b.Length];
 		}
-
-		private static string Normalize(string s) =>
-			new string(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 	}
 }

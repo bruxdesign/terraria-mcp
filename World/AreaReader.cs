@@ -7,6 +7,7 @@ using Terraria;
 using Terraria.DataStructures;
 using Terraria.ID;
 using TerrariaBuilder.Bridge;
+using TerrariaBuilder.Building;
 
 namespace TerrariaBuilder.World
 {
@@ -21,7 +22,7 @@ namespace TerrariaBuilder.World
 
 		// Characters handed out to tile/wall kinds, most common first. '.' is always "empty".
 		private const string Pool = "#=%&+*@$ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789~^:;<>!/|()[]{}";
-		private static readonly string[] AllLayers = { "tiles", "walls", "liquids" };
+		private static readonly string[] AllLayers = { "tiles", "walls", "liquids", "slopes", "paint", "wall_paint" };
 
 		public static CommandResult Run(Args args)
 		{
@@ -38,7 +39,7 @@ namespace TerrariaBuilder.World
 				return CommandResult.Fail("\"mode\" must be \"summary\" or \"grid\"");
 			foreach (string layer in layers) {
 				if (Array.IndexOf(AllLayers, layer) < 0)
-					return CommandResult.Fail($"unknown layer \"{layer}\": use tiles, walls or liquids");
+					return CommandResult.Fail($"unknown layer \"{layer}\": use {string.Join(", ", AllLayers)}");
 			}
 			layers = layers.Distinct().ToList();
 			if (layers.Count == 0)
@@ -86,7 +87,11 @@ namespace TerrariaBuilder.World
 				result[layer] = layer switch {
 					"tiles" => EncodeLayer(area, t => t.HasTile ? t.TileType : -1, WorldQuery.TileName),
 					"walls" => EncodeLayer(area, t => t.WallType != WallID.None ? t.WallType : -1, WorldQuery.WallName),
-					_ => EncodeLayer(area, t => t.LiquidAmount > 0 ? t.LiquidType : -1, WorldQuery.LiquidName),
+					"liquids" => EncodeLayer(area, t => t.LiquidAmount > 0 ? t.LiquidType : -1, WorldQuery.LiquidName),
+					// '.' = no block or a full block; otherwise the block's shape
+					"slopes" => EncodeLayer(area, t => t.HasTile && Shapes.Of(t) != Shape.Full ? (int)Shapes.Of(t) : -1, k => Shapes.Name((Shape)k)),
+					"paint" => EncodeLayer(area, t => t.HasTile && t.TileColor != PaintID.None ? t.TileColor : -1, Names.PaintName),
+					_ => EncodeLayer(area, t => t.WallType != WallID.None && t.WallColor != PaintID.None ? t.WallColor : -1, Names.PaintName),
 				};
 			}
 		}
