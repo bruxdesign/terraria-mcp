@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\..\mod\TerrariaBuilder\UI\Text\TextBuffer.cs" Link="Linked\TextBuffer.cs" />
     <Compile Include="..\..\mod\TerrariaBuilder\UI\Text\WrapLayout.cs" Link="Linked\WrapLayout.cs" />
+    <Compile Include="..\..\mod\TerrariaBuilder\UI\Text\RequestHistory.cs" Link="Linked\RequestHistory.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -52,6 +52,25 @@ namespace TerrariaBuilder.UI.Text
 			Version++;
 		}
 
+		// Replaces everything as one undoable edit (recalling a request from history, or text from
+		// the on-screen keyboard); the cursor goes to the end. Returns false if nothing changed.
+		public bool ReplaceAll(string text)
+		{
+			text = Normalize(text ?? "");
+			if (text.Length > MaxLength) {
+				text = text[..MaxLength];
+				HitLimit = true;
+			}
+			if (text == Text)
+				return false;
+			SaveUndo();
+			_typingRun = false;
+			Text = text;
+			Cursor = Anchor = text.Length;
+			Version++;
+			return true;
+		}
+
 		// ---------- editing ----------
 
 		// Types or pastes at the cursor, replacing the selection. Returns false if nothing changed.

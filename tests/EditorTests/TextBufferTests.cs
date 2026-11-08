@@ -252,6 +252,35 @@ namespace EditorTests
 		}
 
 		[Fact]
+		public void ReplaceAll_is_one_undoable_edit()
+		{
+			var b = At("my draft", 3);
+			Assert.True(b.ReplaceAll("a recalled\r\nrequest"));
+			Assert.Equal("a recalled\nrequest", b.Text);
+			Assert.Equal(b.Length, b.Cursor);
+			b.Undo();
+			Assert.Equal("my draft", b.Text);
+			Assert.Equal(3, b.Cursor);
+		}
+
+		[Fact]
+		public void ReplaceAll_with_the_same_text_does_nothing()
+		{
+			var b = new TextBuffer("same");
+			Assert.False(b.ReplaceAll("same"));
+			Assert.False(b.CanUndo);
+		}
+
+		[Fact]
+		public void ReplaceAll_respects_the_length_limit()
+		{
+			var b = new TextBuffer("", maxLength: 4);
+			b.ReplaceAll("too long");
+			Assert.Equal("too ", b.Text);
+			Assert.True(b.HitLimit);
+		}
+
+		[Fact]
 		public void Version_changes_on_every_change()
 		{
 			var b = new TextBuffer("ab");
