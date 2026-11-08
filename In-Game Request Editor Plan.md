@@ -5,7 +5,7 @@ Nov 8, 2026 · @bruxdesign · draft 1
 ## Progress
 
 - **E1: done (Nov 8), branch `editor/e1-spike`.** The cursor trick works. You typed at the start and in the middle of existing text, added lines with Enter, deleted with Backspace and Delete, moved with the arrows, Home and End, pasted two lines with Ctrl+V (line break kept), and closed with Esc (the settings menu didn't open). The draft was still there on reopening. This was also the first Build + Reload through the ModSources junction, and it built fine. Not checked one by one: that game keys (hotbar 1–9, WASD, Space, E) are blocked while typing; the game's search bar relies on the same mechanism. Findings from the game's own code (`Main.GetInputText`, `InputTextSign`, `HandleIME`), which E2 and E3 must follow:
-  - **Claim the keyboard in `Update`, not only in drawing.** `PlayerInput.UpdateInput` resets `WritingText` every update, and `DrawPlayerChat` calls `HandleIME()` every frame. If the flag is only set while drawing, text input switches off and on every frame and typed letters are lost, while Backspace and Esc still work. The game's `UISearchBar.Update` sets `WritingText` and `CurrentInputTextTakerOverride` for this reason. This was the first bug.
+  - **Claim the keyboard in `Update`, and call `HandleIME()` yourself every frame.** `PlayerInput.UpdateInput` resets `WritingText` every update, so the game's `UISearchBar.Update` sets `WritingText` and `CurrentInputTextTakerOverride` in `Update`. `HandleIME()` is what actually switches the game's text input on or off, following `WritingText`. Nothing else calls it while chat is closed, so the text box has to, as the search bar does in `DrawSelf`. Without both, keys like Backspace, Esc and the arrows still work (the game reads them as keys) but typed letters never arrive. The spike hit this first; E2 hit it twice more. First the `HandleIME()` call was dropped in the rewrite. Then `WritingText` was only set in `Update`, and something clears it before drawing. The rule that works: in `DrawSelf`, set `WritingText = true` *immediately* before `HandleIME()`, every frame, as well as in `Update`. On closing, set `WritingText = false` and call `HandleIME()` once, so text input doesn't stay on during play.
   - **`GetInputText` never inserts a line break.** Enter only sets `Main.inputTextEnter`, whatever `allowMultiLine` is. The caller adds `"\n"`, as the sign editor does. This was the second bug.
   - **Ctrl+Enter can't be detected through `inputTextEnter`.** While Ctrl is held, `GetInputText` skips typed characters entirely, so Ctrl+Enter never sets the flag. E3 must read the Enter key from the keyboard state.
   - **Some shortcuts act on the whole string they're given,** which here is everything before the cursor:
@@ -17,6 +17,22 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - **Backspace deletes a whole chat tag** (e.g. `[i:Torch]`) in one press, because it uses `ChatManager.ParseMessage`. That's harmless for briefs.
   - **Typed characters arrive through a 10-slot buffer** (`Main.keyInt`, `keyString`, `keyCount`) that each `GetInputText` call empties, so only one text box may read input per frame.
   - **On Windows, Esc arrives as character 27** and sets `inputTextEscape`. Esc closes the editor without opening the settings menu.
+
+- **E2: done (Nov 8), branch `editor/e2-editor`.** The real editor, checked by you in game:
+  - typing, mouse click and drag selection, Shift+arrows, Shift+Home/End, Ctrl+A
+  - Ctrl+C, X and V on the selection (Ctrl+C with nothing selected leaves the clipboard alone)
+  - Ctrl+Z and Ctrl+Y (a typed word is one step), Ctrl+Backspace, Ctrl+Delete, Ctrl+arrows
+  - long text with the scroll bar, mouse wheel and Page Up/Down; the 8,000-character counter
+  - game keys and the hotbar wheel blocked while typing; Esc closes without the settings menu
+  - the "Open Claude request editor" hotkey (no default key; set in Settings → Controls)
+  - the draft saved to `Documents\My Games\Terraria\tModLoader\TerrariaBuilder\draft.txt` and still there after Build + Reload
+
+  The code:
+  - `UI/Text/TextBuffer.cs` (text, cursor, selection, editing, undo) and `UI/Text/WrapLayout.cs` (word wrap) have no Terraria code. They're covered by 35 unit tests in `tests/EditorTests` (`dotnet test tests/EditorTests`).
+  - `UI/RequestEditorState.cs` is the window; `UI/EditorTextArea.cs` handles input and drawing; `UI/EditorSystem.cs` handles opening, the hotkey and the draft file.
+  - The draft save falls back to a direct write if a file-sync app or antivirus refuses the rename (tModLoader's own settings save hits that in the same folder).
+  - `editor_state` also reports per-key diagnostics (path, focus, queued characters, text input on/off).
+- **Next: E3.** Sending: Send button and Ctrl+Enter (read from the keyboard state, see E1), the status line with Stop and New, and the chat echo.
 
 ## The problem
 

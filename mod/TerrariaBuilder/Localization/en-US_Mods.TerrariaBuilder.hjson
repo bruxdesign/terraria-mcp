@@ -1,3 +1,5 @@
+Keybinds.OpenEditor.DisplayName: Open Claude request editor
+
 Configs: {
 	BridgeConfig: {
 		DisplayName: Claude chat bridge

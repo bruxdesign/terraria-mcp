@@ -89,13 +89,23 @@ namespace TerrariaBuilder.Bridge
 			var events = new JsonArray();
 			foreach (string e in s.Events)
 				events.Add(e);
+			var b = s.Buffer;
 			return CommandResult.Success(new JsonObject {
 				["open"] = UI.EditorSystem.IsOpen,
-				["cursor"] = s.Before.Length,
-				["length"] = s.Text.Length,
-				["before"] = s.Before,
-				["after"] = s.After,
+				["cursor"] = b.Cursor,
+				["selection"] = b.HasSelection ? $"{b.SelectionStart}-{b.SelectionEnd}" : null,
+				["length"] = b.Length,
+				["text"] = b.Text,
+				["can_undo"] = b.CanUndo,
+				["can_redo"] = b.CanRedo,
 				["events"] = events,
+				["draw_calls"] = UI.EditorTextArea.DrawCalls,
+				["keyboard_calls"] = UI.EditorTextArea.KeyboardCalls,
+				["update_calls"] = UI.RequestEditorState.UpdateCalls,
+				["last_path"] = UI.EditorTextArea.LastPath,
+				["ime"] = UI.EditorTextArea.ImeState,
+				["has_focus"] = Main.hasFocus,
+				["wait_for_release"] = s.WaitForRelease,
 				["writing_text"] = Terraria.GameInput.PlayerInput.WritingText,
 				["chat_open"] = Main.drawingPlayerChat,
 				["inventory_open"] = Main.playerInventory,
