@@ -47,6 +47,12 @@ namespace TerrariaBuilder.Bridge
 				"place_furniture" => BuildCommands.PlaceFurniture(args),
 				"check_housing" => HousingCommand.Run(args),
 				"place_liquid" => BuildCommands.PlaceLiquid(args),
+				// Request editor checks (not MCP tools): open it with text, read back its state.
+				"editor_open" => OnMain(() => {
+					UI.EditorSystem.Open(args.Str("text"));
+					return CommandResult.Success(UI.EditorSystem.IsOpen ? "opened" : "not available");
+				}),
+				"editor_state" => OnMain(EditorState),
 				"undo_last" => BuildCommands.UndoLast(),
 				_ => CommandResult.Fail($"unknown command \"{cmd}\""),
 			};
@@ -74,6 +80,40 @@ namespace TerrariaBuilder.Bridge
 			["undo_steps"] = UndoStack.Count,
 			["mod_version"] = ModContent.GetInstance<TerrariaBuilder>().Version.ToString(),
 		});
+
+		private static CommandResult EditorState()
+		{
+			var s = UI.EditorSystem.State;
+			if (s == null)
+				return CommandResult.Fail("the editor isn't available");
+			var events = new JsonArray();
+			foreach (string e in s.Events)
+				events.Add(e);
+			var b = s.Buffer;
+			return CommandResult.Success(new JsonObject {
+				["open"] = UI.EditorSystem.IsOpen,
+				["cursor"] = b.Cursor,
+				["selection"] = b.HasSelection ? $"{b.SelectionStart}-{b.SelectionEnd}" : null,
+				["length"] = b.Length,
+				["text"] = b.Text,
+				["can_undo"] = b.CanUndo,
+				["can_redo"] = b.CanRedo,
+				["events"] = events,
+				["draw_calls"] = UI.EditorTextArea.DrawCalls,
+				["keyboard_calls"] = UI.EditorTextArea.KeyboardCalls,
+				["update_calls"] = UI.RequestEditorState.UpdateCalls,
+				["last_path"] = UI.EditorTextArea.LastPath,
+				["ime"] = UI.EditorTextArea.ImeState,
+				["has_focus"] = Main.hasFocus,
+				["wait_for_release"] = s.WaitForRelease,
+				["writing_text"] = Terraria.GameInput.PlayerInput.WritingText,
+				["chat_open"] = Main.drawingPlayerChat,
+				["inventory_open"] = Main.playerInventory,
+				["in_menu"] = Main.ingameOptionsWindow,
+				["player_velocity"] = $"{Main.LocalPlayer.velocity.X:0.0}, {Main.LocalPlayer.velocity.Y:0.0}",
+				["selected_slot"] = Main.LocalPlayer.selectedItem,
+			});
+		}
 
 		private static CommandResult Say(Args args)
 		{

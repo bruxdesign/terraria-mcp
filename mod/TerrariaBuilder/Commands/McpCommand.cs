@@ -24,8 +24,15 @@ namespace TerrariaBuilder.Commands
 
 			switch (sub) {
 				case "":
+					if (Main.netMode != NetmodeID.SinglePlayer) {
+						caller.Reply("Asking Claude from chat only works in single-player for now.", ChatColors.Warn);
+						return;
+					}
+					UI.EditorSystem.Open();
+					return;
+
 				case "help":
-					caller.Reply("Ask Claude to build: /mcp build me a small wooden house to my right", ChatColors.Info);
+					caller.Reply("Ask Claude to build: /mcp build me a small wooden house to my right   (/mcp alone opens a bigger text box)", ChatColors.Info);
 					caller.Reply("  /mcp undo  take back Claude's last request (/mcp undo step: one build)     /mcp stop  stop Claude mid-request", ChatColors.Info);
 					caller.Reply("  /mcp new  start a fresh conversation     /mcp status  what's running", ChatColors.Info);
 					return;
@@ -82,29 +89,13 @@ namespace TerrariaBuilder.Commands
 				}
 			}
 
-			// Anything else goes to Claude, but only from this player in single-player.
-			if (Main.netMode != NetmodeID.SinglePlayer) {
-				caller.Reply("Asking Claude from chat only works in single-player for now.", ChatColors.Warn);
-				return;
-			}
+			// Anything else goes to Claude, but only from this player (AskClaude also checks for
+			// single-player, the listener and the length).
 			if (caller.Player == null || caller.Player.whoAmI != Main.myPlayer)
 				return;
-			if (!CommandListener.IsRunning) {
-				caller.Reply($"The mod's listener isn't running, so Claude can't reach the world: {CommandListener.LastError ?? "unknown error"}.", ChatColors.Error);
-				return;
-			}
-
-			string request = string.Join(" ", args).Trim();
-			if (request.Length > 2000) {
-				caller.Reply("That request is too long (2000 characters at most).", ChatColors.Warn);
-				return;
-			}
-			bool followUp = ClaudeBridge.HasConversation;
-			string error = ClaudeBridge.Start(request);
+			string error = AskClaude.Send(string.Join(" ", args));
 			if (error != null)
-				caller.Reply($"Can't ask Claude: {error}", ChatColors.Warn);
-			else
-				caller.Reply(followUp ? "Claude is on it (continuing the conversation; /mcp new starts fresh)..." : "Claude is on it...", ChatColors.Info);
+				caller.Reply($"Can't ask Claude: {error}.", ChatColors.Warn);
 		}
 
 		private static void Status(CommandCaller caller)
