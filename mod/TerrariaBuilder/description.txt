@@ -1,0 +1,3 @@
+Build things in your world by asking Claude. Type /mcp in chat.
+
+Phase 1: /mcp ping and /mcp status, plus a local command listener on 127.0.0.1 for the Terraria Builder MCP server.

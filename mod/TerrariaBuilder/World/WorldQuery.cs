@@ -1,0 +1,94 @@
+using System;
+using System.Text.Json.Nodes;
+using Terraria;
+using Terraria.ID;
+using Terraria.ModLoader;
+
+namespace TerrariaBuilder.World
+{
+	// A rectangle of tiles, inclusive on all sides, in world tile coordinates.
+	internal readonly struct TileRect
+	{
+		public readonly int Left, Top, Right, Bottom;
+
+		public TileRect(int left, int top, int right, int bottom)
+		{
+			Left = left;
+			Top = top;
+			Right = right;
+			Bottom = bottom;
+		}
+
+		public int Width => Right - Left + 1;
+		public int Height => Bottom - Top + 1;
+
+		public bool Contains(int x, int y) => x >= Left && x <= Right && y >= Top && y <= Bottom;
+
+		public bool Intersects(TileRect o) =>
+			o.Left <= Right && o.Right >= Left && o.Top <= Bottom && o.Bottom >= Top;
+
+		// x/y/width/height form, for describing an area.
+		public JsonObject ToAreaJson() => new() {
+			["x"] = Left, ["y"] = Top, ["width"] = Width, ["height"] = Height,
+		};
+
+		// left/top/right/bottom form, for describing something's footprint.
+		public JsonObject ToBoxJson() => new() {
+			["left"] = Left, ["top"] = Top, ["right"] = Right, ["bottom"] = Bottom,
+		};
+
+		// Clips an x/y/width/height area to the world. False if nothing is left.
+		public static bool TryClipToWorld(int x, int y, int width, int height, out TileRect rect)
+		{
+			int left = Math.Max(x, 0);
+			int top = Math.Max(y, 0);
+			int right = Math.Min(x + width - 1, Main.maxTilesX - 1);
+			int bottom = Math.Min(y + height - 1, Main.maxTilesY - 1);
+			rect = new TileRect(left, top, right, bottom);
+			return left <= right && top <= bottom;
+		}
+
+		// The tiles a player's body overlaps.
+		public static TileRect OfPlayer(Player p) => new(
+			(int)(p.position.X / 16f),
+			(int)(p.position.Y / 16f),
+			(int)((p.position.X + p.width - 1) / 16f),
+			(int)((p.position.Y + p.height - 1) / 16f));
+	}
+
+	internal static class WorldQuery
+	{
+		public const string NotInWorld = "not in a world: load a world in tModLoader first";
+
+		public const string CoordinatesNote =
+			"Tile coordinates. x grows to the right; y grows DOWNWARD, so a smaller y is higher up. One tile is 16 pixels.";
+
+		// Solid blocks and platforms: things you can stand on or build on top of.
+		public static bool IsGround(Tile t) =>
+			t.HasTile && !t.IsActuated && (Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]);
+
+		public static string TileName(int type)
+		{
+			if (type < TileID.Count)
+				return TileID.Search.GetName(type);
+			ModTile mt = TileLoader.GetTile(type);
+			return mt != null ? $"{mt.Mod.Name}/{mt.Name}" : $"Tile{type}";
+		}
+
+		public static string WallName(int type)
+		{
+			if (type < WallID.Count)
+				return WallID.Search.GetName(type);
+			ModWall mw = WallLoader.GetWall(type);
+			return mw != null ? $"{mw.Mod.Name}/{mw.Name}" : $"Wall{type}";
+		}
+
+		public static string LiquidName(int type) => type switch {
+			LiquidID.Water => "Water",
+			LiquidID.Lava => "Lava",
+			LiquidID.Honey => "Honey",
+			LiquidID.Shimmer => "Shimmer",
+			_ => $"Liquid{type}",
+		};
+	}
+}

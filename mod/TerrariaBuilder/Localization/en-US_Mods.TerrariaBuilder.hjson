@@ -1,0 +1,40 @@
+Configs: {
+	BridgeConfig: {
+		DisplayName: Claude chat bridge
+
+		ClaudePath: {
+			Label: Claude Code program
+			Tooltip: Full path to claude.exe. Leave empty to use %USERPROFILE%\.local\bin\claude.exe, or claude.exe on PATH.
+		}
+
+		McpServerPython: {
+			Label: MCP server Python
+			Tooltip: The python.exe in the terraria-builder MCP server's .venv folder.
+		}
+
+		Model: {
+			Label: Model
+			Tooltip: A Claude Code model name or alias (opus, sonnet, haiku). Leave empty for your account's default.
+		}
+
+		Effort: {
+			Label: Effort
+			Tooltip: How hard Claude thinks (low, medium, high, xhigh, max). Lower is faster. Medium was about 40% faster than Claude Code's default (leave empty) with similar build quality.
+		}
+
+		BuildStyle: {
+			Label: Default building style
+			Tooltip: The style Claude builds in unless you ask for something else. Leave empty for no default.
+		}
+
+		ShowSteps: {
+			Label: Show Claude's steps in chat
+			Tooltip: Post a short line for each thing Claude does (looking around, building, checking...).
+		}
+
+		TimeoutMinutes: {
+			Label: Time limit (minutes)
+			Tooltip: Stop a request that runs longer than this.
+		}
+	}
+}
