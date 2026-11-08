@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ModLoader;
+using TerrariaBuilder.Building;
 using TerrariaBuilder.World;
 
 namespace TerrariaBuilder.Bridge
@@ -37,6 +38,10 @@ namespace TerrariaBuilder.Bridge
 				"get_context" => OnMain(ContextCommand.Run),
 				"read_area" => AreaReader.Run(args),
 				"render_area" => AreaRenderer.Run(args),
+				"set_tiles" => BuildCommands.SetTiles(args),
+				"clear_area" => BuildCommands.ClearArea(args),
+				"place_walls" => BuildCommands.PlaceWalls(args),
+				"undo_last" => BuildCommands.UndoLast(),
 				_ => CommandResult.Fail($"unknown command \"{cmd}\""),
 			};
 			return Respond(id, result);
@@ -60,6 +65,7 @@ namespace TerrariaBuilder.Bridge
 			["in_world"] = !Main.gameMenu,
 			["world"] = Main.gameMenu ? null : Main.worldName,
 			["paused"] = Main.gamePaused,
+			["undo_steps"] = UndoStack.Count,
 			["mod_version"] = ModContent.GetInstance<TerrariaBuilder>().Version.ToString(),
 		});
 

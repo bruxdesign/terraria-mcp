@@ -70,6 +70,29 @@ namespace TerrariaBuilder.Bridge
 			return null;
 		}
 
+		public bool Bool(string name, bool fallback)
+		{
+			JsonNode n = _o[name];
+			if (n is null)
+				return fallback;
+			if (n is JsonValue v && v.TryGetValue(out bool b))
+				return b;
+			Fail($"\"{name}\" must be true or false");
+			return fallback;
+		}
+
+		// The raw value, for arguments that may be text or a number (like a block name or ID).
+		public JsonNode Raw(string name) => _o[name];
+
+		public JsonArray List(string name)
+		{
+			JsonNode n = _o[name];
+			if (n is JsonArray a)
+				return a;
+			Fail(n is null ? $"missing \"{name}\"" : $"\"{name}\" must be a list");
+			return null;
+		}
+
 		public List<string> StrList(string name, params string[] fallback)
 		{
 			JsonNode n = _o[name];
