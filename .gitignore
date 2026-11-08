@@ -1,0 +1,9 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+mcp-server/smoke-output/
+
+# Large or personal local copies
+world-backups/
+config-backups/
