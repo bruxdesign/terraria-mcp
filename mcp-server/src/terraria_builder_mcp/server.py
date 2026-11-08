@@ -38,8 +38,14 @@ Building:
 - Each call either passes all safety checks and runs, or changes nothing and says what's in the
   way (protected objects and the blocks holding them up, the player's body, the world's edge,
   more than 200 x 150 tiles).
-- Every build saves an undo step first. undo_last reverses the latest one; the player can also
-  type /mcp undo in game chat. The last 10 builds can be undone, newest first.
+- Every build saves an undo step first. undo_last reverses the latest one, newest first (the last
+  50 builds are kept). In game chat, /mcp undo takes back everything from the player's last /mcp
+  request at once. One /mcp request may change at most 60,000 tiles in total.
+- Liquids: place_liquid fills a basin with water, lava or honey. Build the basin first: every
+  liquid tile needs full blocks (not slopes, half blocks or platforms) or more of the same
+  liquid on its left, right and below, so nothing can flow away. Building tools likewise refuse
+  to open a block that holds liquid back, or to drain part of a pool. Undo can't bring back
+  liquid that has flowed off, which is why the rules are strict.
 - Furniture (doors, tables, chairs, beds, torches, lanterns...) is placed by item name with
   place_furniture or a blueprint's objects layer, positioned by its BOTTOM-LEFT tile. Each piece
   has rules (a floor under it, a wall behind it, a block above a door); lookup_items shows its
@@ -289,6 +295,25 @@ def clear_area(
         "clear_area",
         {"x": x, "y": y, "width": width, "height": height, "blocks": blocks, "walls": walls, "liquids": liquids},
     )
+
+
+@mcp.tool()
+def place_liquid(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    liquid: Literal["water", "lava", "honey"] = "water",
+):
+    """Fill every open tile of a rectangle (up to 200 x 150) with water, lava or honey.
+
+    (x, y) is the top-left tile; solid blocks inside the rectangle are left as they are. Build
+    the basin first (e.g. dig with clear_area): every liquid tile needs a full block, or more of
+    the same liquid, on its left, right and below. Otherwise it's refused, with nothing changed,
+    and the reply says where it would spill. Different liquids may not touch, and lava stays 3
+    tiles from the player. One undo step.
+    """
+    return call("place_liquid", {"x": x, "y": y, "width": width, "height": height, "liquid": liquid})
 
 
 @mcp.tool()
