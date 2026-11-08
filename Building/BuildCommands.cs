@@ -174,12 +174,10 @@ namespace TerrariaBuilder.Building
 			JsonNode objectsNode = args.Raw("objects");
 			if (args.Failed)
 				return CommandResult.Fail(args.Error);
-			if (objectsNode != null)
-				return CommandResult.Fail("the objects layer (furniture) isn't supported yet; leave it out and place blocks and walls only");
-			if (tilesNode == null && wallsNode == null)
-				return CommandResult.Fail("give at least one layer: \"tiles\" and/or \"walls\"");
+			if (tilesNode == null && wallsNode == null && objectsNode == null)
+				return CommandResult.Fail("give at least one layer: \"tiles\", \"walls\" and/or \"objects\"");
 			if (legendNode is not JsonObject legend)
-				return CommandResult.Fail("\"legend\" must be an object mapping single characters to {\"block\": ...} or {\"wall\": ...}");
+				return CommandResult.Fail("\"legend\" must be an object mapping single characters to {\"block\": ...}, {\"wall\": ...} or {\"object\": ...}");
 
 			return CommandRouter.OnMain(() => {
 				// Legend
@@ -197,10 +195,19 @@ namespace TerrariaBuilder.Building
 					var entry = new Args(entryObject);
 					JsonNode block = entry.Raw("block");
 					JsonNode wall = entry.Raw("wall");
+					JsonNode obj = entry.Raw("object") ?? entry.Raw("furniture");
 					JsonNode paintNode = entry.Raw("paint");
 					JsonNode slopeNode = entry.Raw("slope");
-					if ((block == null) == (wall == null))
-						return CommandResult.Fail($"{where}: give exactly one of \"block\" or \"wall\"");
+					int given = (block != null ? 1 : 0) + (wall != null ? 1 : 0) + (obj != null ? 1 : 0);
+					if (given != 1)
+						return CommandResult.Fail($"{where}: give exactly one of \"block\", \"wall\" or \"object\"");
+
+					if (obj != null) {
+						if (!TryFurnitureOp(obj, entry.Raw("facing"), out EditOp furniture, out string objError))
+							return CommandResult.Fail($"{where}: {objError}");
+						entries[ch] = furniture;
+						continue;
+					}
 
 					int paint = -1;
 					if (paintNode != null && !Names.TryResolvePaint(paintNode, out paint, out string paintError))
@@ -229,7 +236,29 @@ namespace TerrariaBuilder.Building
 				var removals = new List<EditOp>();
 				var blocks = new List<EditOp>();
 				var walls = new List<EditOp>();
+				var objects = new List<EditOp>();
 				int width = 0, height = 0;
+
+				// Objects layer: each character marks a piece of furniture's bottom-left tile.
+				if (objectsNode != null) {
+					if (!TryGetRows(objectsNode, out List<string> objectRows))
+						return CommandResult.Fail("\"objects\" must be a list of text rows (or one text block with a row per line)");
+					height = System.Math.Max(height, objectRows.Count);
+					for (int r = 0; r < objectRows.Count; r++) {
+						string row = objectRows[r];
+						width = System.Math.Max(width, row.Length);
+						for (int c = 0; c < row.Length; c++) {
+							char ch = row[c];
+							if (ch is '.' or ' ' or '_')
+								continue;
+							if (!entries.TryGetValue(ch, out EditOp e))
+								return CommandResult.Fail($"objects row {r + 1}, column {c + 1}: '{ch}' isn't in the legend");
+							if (e.Kind != OpKind.PlaceObject)
+								return CommandResult.Fail($"objects row {r + 1}, column {c + 1}: '{ch}' is a {(e.Kind == OpKind.SetWall ? "wall" : "block")}; only objects go in the objects layer");
+							objects.Add(e with { X = x + c, Y = y + r });
+						}
+					}
+				}
 
 				foreach ((string layer, JsonNode node, bool isWalls) in new[] { ("tiles", tilesNode, false), ("walls", wallsNode, true) }) {
 					if (node == null)
@@ -254,6 +283,8 @@ namespace TerrariaBuilder.Building
 							}
 							if (!entries.TryGetValue(ch, out EditOp e))
 								return CommandResult.Fail($"{layer} row {r + 1}, column {c + 1}: '{ch}' isn't in the legend");
+							if (e.Kind == OpKind.PlaceObject)
+								return CommandResult.Fail($"{layer} row {r + 1}, column {c + 1}: '{ch}' is furniture; put it in the objects layer (at its bottom-left tile)");
 							bool entryIsWall = e.Kind == OpKind.SetWall;
 							if (entryIsWall != isWalls)
 								return CommandResult.Fail($"{layer} row {r + 1}, column {c + 1}: '{ch}' is a {(entryIsWall ? "wall" : "block")}; put it in the {(entryIsWall ? "walls" : "tiles")} layer");
@@ -262,10 +293,12 @@ namespace TerrariaBuilder.Building
 					}
 				}
 
-				// Bottom-up, so blocks that need support (sand, platforms on blocks) get it first.
+				// Removals, then blocks bottom-up (so things that need support get it first), then
+				// walls, then furniture (which needs the floor and walls), torches last.
 				List<EditOp> ordered = removals
 					.Concat(blocks.OrderByDescending(o => o.Y).ThenBy(o => o.X))
 					.Concat(walls)
+					.Concat(OrderObjects(objects))
 					.ToList();
 				if (ordered.Count == 0)
 					return CommandResult.Fail("the blueprint doesn't change anything (it's all '.')");
@@ -273,6 +306,63 @@ namespace TerrariaBuilder.Building
 				return EditEngine.Apply($"place_blueprint {width}x{height} at ({x}, {y})", ordered);
 			});
 		}
+
+		// place_furniture: {"items": [{"x", "y" (bottom-left tile), "item": "Wooden Chair", "facing": "right"}]}
+		public static CommandResult PlaceFurniture(Args args)
+		{
+			JsonArray items = args.List("items");
+			if (args.Failed)
+				return CommandResult.Fail(args.Error);
+			if (items.Count > 500)
+				return CommandResult.Fail($"too many items in one call ({items.Count}; limit 500)");
+
+			return CommandRouter.OnMain(() => {
+				var ops = new List<EditOp>(items.Count);
+				for (int n = 0; n < items.Count; n++) {
+					var a = new Args(items[n] as JsonObject);
+					int x = a.Int("x");
+					int y = a.Int("y");
+					JsonNode item = a.Raw("item");
+					JsonNode facing = a.Raw("facing");
+					if (a.Failed)
+						return CommandResult.Fail($"item #{n + 1}: {a.Error}");
+					if (!TryFurnitureOp(item, facing, out EditOp op, out string error))
+						return CommandResult.Fail($"item #{n + 1}: {error}");
+					ops.Add(op with { X = x, Y = y });
+				}
+				return EditEngine.Apply($"place_furniture ({ops.Count} items)", OrderObjects(ops).ToList());
+			});
+		}
+
+		// Resolves a furniture name and facing into a PlaceObject op (position filled in later).
+		private static bool TryFurnitureOp(JsonNode item, JsonNode facing, out EditOp op, out string error)
+		{
+			op = default;
+			if (!Names.TryResolveFurniture(item, out int type, out int style, out error))
+				return false;
+			error = Furniture.RefuseReason(type);
+			if (error != null)
+				return false;
+
+			int dir = 1;
+			if (facing != null) {
+				string f = facing is JsonValue v && v.TryGetValue(out string s) ? s.Trim().ToLowerInvariant() : null;
+				if (f is not ("left" or "right")) {
+					error = "\"facing\" must be \"left\" or \"right\"";
+					return false;
+				}
+				dir = f == "left" ? -1 : 1;
+			}
+			op = new EditOp(0, 0, OpKind.PlaceObject, type, style, Dir: dir);
+			return true;
+		}
+
+		// Things standing on the floor first (bottom-up), then torches and other things that can
+		// hang on walls, so they have something to attach to.
+		private static IEnumerable<EditOp> OrderObjects(IEnumerable<EditOp> objects) =>
+			objects.OrderBy(o => o.Type == TileID.Torches || (Furniture.Data(o.Type, o.Style)?.AnchorWall ?? false) ? 1 : 0)
+				.ThenByDescending(o => o.Y)
+				.ThenBy(o => o.X);
 
 		public static CommandResult UndoLast() => CommandRouter.OnMain(EditEngine.UndoLast);
 
