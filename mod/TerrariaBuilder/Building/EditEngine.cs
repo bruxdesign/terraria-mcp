@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
+using Terraria.ObjectData;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.World;
 
@@ -463,6 +464,11 @@ namespace TerrariaBuilder.Building
 				return Outcome.Unchanged;
 
 			bool placed = WorldGen.PlaceObject(ox, oy, op.Type, mute: true, style: op.Style, direction: op.Dir);
+			// Some single-tile objects have no placement template (dart traps and other traps):
+			// the game places those as plain tiles, so do the same.
+			if (!(placed && origin.HasTile && origin.TileType == op.Type)
+				&& TileObjectData.GetTileData(op.Type, op.Style) == null && fp.Width == 1 && fp.Height == 1 && !origin.HasTile)
+				placed = WorldGen.PlaceTile(ox, oy, op.Type, mute: true, forced: false, style: op.Style);
 			if (placed && origin.HasTile && origin.TileType == op.Type) {
 				if (Sensors.IsSensor(op.Type))
 					Sensors.AfterPlaced(ox, oy, op.Style, op.Dir);

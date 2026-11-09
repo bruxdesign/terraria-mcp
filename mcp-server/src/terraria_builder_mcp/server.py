@@ -271,6 +271,23 @@ def set_wires(wires: list[WireRun] | None = None, actuators: list[ActuatorChange
     return call("set_wires", args)
 
 
+@mcp.tool()
+def trigger(x: int, y: int):
+    """Test a circuit: flip the switch or lever, step on the pressure plate, or start/stop the timer
+    at (x, y), then report what changed (lamps, logic gate lamps and gates, doors, actuated
+    blocks, torches...). One undo step; undo_last puts every changed tile back.
+
+    The circuit is traced first (every wire colour from the input, and on through logic gates
+    whose lamps it reaches). It's refused, with nothing changed, if it reaches traps, explosives,
+    land mines, cannons, statues, teleporters, pumps, grates or sundials (their effects can't be
+    undone or could hurt the player; the player can test those in game), if an actuated block
+    would turn solid inside the player, or if the circuit is too big to save for undo.
+    Use it after building a machine: trigger each input in turn and compare the reported changes
+    with what the machine should do.
+    """
+    return call("trigger", {"x": x, "y": y})
+
+
 class FurniturePlacement(BaseModel):
     """One piece of furniture, positioned by its bottom-left tile."""
 
