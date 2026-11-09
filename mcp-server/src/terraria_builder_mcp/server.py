@@ -298,7 +298,21 @@ LOGIC GATES
 - The gate's output is the wire on the gate's own tile: when its result (AND of the lamps, etc.)
   CHANGES, it sends one pulse down that wire. It doesn't pulse while the result stays the same.
   Never wire a gate's output back to its own lamps (it loops).
-- An XOR gate with a single lamp pulses on every toggle of that lamp.
+- What each gate means (lamps on out of all): AND all, NAND not all, OR any, NOR none,
+  XOR EXACTLY ONE (not "an odd number": 3 lamps on is off), XNOR not exactly one.
+  An XOR gate with a single lamp pulses on every toggle of that lamp.
+- A gate changes at most once per trigger. If its lamps toggle again later in the same trigger
+  (signals arriving through paths with different numbers of gates), it changes state without
+  pulsing (a puff of smoke) and is out of step from then on. Feed each gate's lamps from the same
+  depth: all from switches, or all from gates that are themselves fed by switches, and so on.
+- Parity for free: a lamp tile (or a Gemspark block) can carry up to 4 wire colours, one signal
+  each, and it toggles on every pulse, so it ends up as the XOR of those signals.
+
+DISPLAYS
+- Gemspark blocks (e.g. "Ruby Gemspark Block") switch on/off on each pulse. To place one already
+  off, use its tile name, e.g. "RubyGemsparkOff". A 7-segment digit driven by 4 switches has been
+  built and tested this way: each segment's blocks are wired to the switches it uses directly plus
+  its own XOR gate over AND terms.
 
 BUILDING IT
 - Use place_blueprint with a wires layer (r red, b blue, g green, y yellow; digits for mixes):
