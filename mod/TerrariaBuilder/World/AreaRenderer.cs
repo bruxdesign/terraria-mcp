@@ -25,6 +25,8 @@ namespace TerrariaBuilder.World
 			public Color[] Colors;
 			public Shape[] Shapes;     // per tile: Full, Half or a slope (drawn as a triangle at scale 3+)
 			public Color[] Behind;     // for shaped tiles: the colour of the cut-away part
+			public byte[] Wires;       // per tile: wire colours (Wires mask), when the overlay is on
+			public bool[] Actuators;
 			public TileRect? Player;
 			public string Error;
 		}
@@ -36,10 +38,11 @@ namespace TerrariaBuilder.World
 			int width = args.Int("width", 1, MaxWidth);
 			int height = args.Int("height", 1, MaxHeight);
 			int scale = args.Int("scale", 0, MaxScale, fallback: 0); // 0 = automatic
+			bool wires = args.Bool("wires", false);
 			if (args.Failed)
 				return CommandResult.Fail(args.Error);
 
-			if (!MainThread.TryRun(() => Grab(x, y, width, height), out Capture cap, out string error))
+			if (!MainThread.TryRun(() => Grab(x, y, width, height, wires), out Capture cap, out string error))
 				return CommandResult.Fail(error);
 			if (cap.Error != null)
 				return CommandResult.Fail(cap.Error);
@@ -58,13 +61,15 @@ namespace TerrariaBuilder.World
 					$"Each tile is a {s} x {s} pixel square in the game's map colours. The top-left pixel is tile ({area.Left}, {area.Top}). " +
 					(s >= 3 ? $"Faint lines mark every x and y that is a multiple of {GridEvery}. " +
 						"Sloped and half blocks are drawn in their real shape (a triangle or a half square), so you can check that roof edges slope the right way. " : "") +
+					(wires && s >= 3 ? "Wire is drawn as thin lines joining tile centres (red, blue, green, yellow; each colour slightly offset so parallel wires stay apart); actuators are small orange squares in a tile's top-left corner. " : "") +
+					(wires && s < 3 ? "Wire isn't drawn below scale 3; ask for a smaller area or scale 3+. " : "") +
 					"The player, if in view, is outlined in magenta.",
 				["player_in_area"] = cap.Player?.ToBoxJson(),
 			});
 		}
 
 		// Main thread: read the map colour of every tile.
-		private static Capture Grab(int x, int y, int width, int height)
+		private static Capture Grab(int x, int y, int width, int height, bool wires)
 		{
 			if (Main.gameMenu)
 				return new Capture { Error = WorldQuery.NotInWorld };
@@ -75,6 +80,8 @@ namespace TerrariaBuilder.World
 			var colors = new Color[n];
 			var shapes = new Shape[n];
 			var behind = new Color[n];
+			byte[] wireMasks = wires ? new byte[n] : null;
+			bool[] actuators = wires ? new bool[n] : null;
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
 					int k = (j - area.Top) * area.Width + (i - area.Left);
@@ -83,6 +90,10 @@ namespace TerrariaBuilder.World
 					shapes[k] = t.HasTile ? Shapes.Of(t) : Shape.Full;
 					if (shapes[k] != Shape.Full)
 						behind[k] = BehindColor(i, j, colors[k]);
+					if (wires) {
+						wireMasks[k] = (byte)Building.Wires.Get(t);
+						actuators[k] = t.HasActuator;
+					}
 				}
 			}
 
@@ -92,6 +103,8 @@ namespace TerrariaBuilder.World
 				Colors = colors,
 				Shapes = shapes,
 				Behind = behind,
+				Wires = wireMasks,
+				Actuators = actuators,
 				Player = body.Intersects(area) ? body : null,
 			};
 		}
@@ -157,10 +170,68 @@ namespace TerrariaBuilder.World
 				}
 			}
 
+			if (cap.Wires != null && s >= 3)
+				DrawWires(rgb, w, h, cap, s);
+
 			if (cap.Player is TileRect p)
 				Outline(rgb, w, h, area, p, s);
 
 			return Png.EncodeRgb(rgb, w, h);
+		}
+
+		private static readonly (int Mask, Color Color, int Offset)[] WireStyles = {
+			(Building.Wires.Red, new Color(255, 45, 45), -3),
+			(Building.Wires.Blue, new Color(60, 130, 255), -1),
+			(Building.Wires.Green, new Color(40, 210, 70), 1),
+			(Building.Wires.Yellow, new Color(255, 225, 40), 3),
+		};
+		private static readonly Color ActuatorColor = new(255, 140, 30);
+
+		// Each colour is a thin line through the tile centres it joins, slightly offset per colour;
+		// a tile with no same-colour neighbour gets a dot. Actuators are small orange squares.
+		private static void DrawWires(byte[] rgb, int w, int h, Capture cap, int s)
+		{
+			TileRect area = cap.Area;
+			int thick = s >= 6 ? 2 : 1;
+			void Fill(int x0, int y0, int x1, int y1, Color c)
+			{
+				for (int y = Math.Max(0, y0); y <= Math.Min(h - 1, y1); y++) {
+					for (int x = Math.Max(0, x0); x <= Math.Min(w - 1, x1); x++) {
+						int o = (y * w + x) * 3;
+						rgb[o] = c.R;
+						rgb[o + 1] = c.G;
+						rgb[o + 2] = c.B;
+					}
+				}
+			}
+			int Mask(int tx, int ty) =>
+				tx < 0 || ty < 0 || tx >= area.Width || ty >= area.Height ? 0 : cap.Wires[ty * area.Width + tx];
+
+			for (int ty = 0; ty < area.Height; ty++) {
+				for (int tx = 0; tx < area.Width; tx++) {
+					int m = Mask(tx, ty);
+					foreach ((int bit, Color color, int offset) in WireStyles) {
+						if ((m & bit) == 0)
+							continue;
+						int pos = s / 2 + (int)Math.Round(offset * s / 10.0) - thick / 2;
+						int cx = tx * s + pos, cy = ty * s + pos;
+						bool right = (Mask(tx + 1, ty) & bit) != 0, down = (Mask(tx, ty + 1) & bit) != 0;
+						bool left = (Mask(tx - 1, ty) & bit) != 0, up = (Mask(tx, ty - 1) & bit) != 0;
+						if (right)
+							Fill(cx, cy, cx + s + thick - 1, cy + thick - 1, color);
+						if (down)
+							Fill(cx, cy, cx + thick - 1, cy + s + thick - 1, color);
+						if (!right && !down && !left && !up)
+							Fill(cx - 1, cy - 1, cx + thick, cy + thick, color);   // a lone wired tile
+						else
+							Fill(cx, cy, cx + thick - 1, cy + thick - 1, color);
+					}
+					if (cap.Actuators[ty * area.Width + tx]) {
+						int size = Math.Max(2, s / 3);
+						Fill(tx * s + 1, ty * s + 1, tx * s + size, ty * s + size, ActuatorColor);
+					}
+				}
+			}
 		}
 
 		// Darken light colours and lighten dark ones, so grid lines show on sky and in caves.

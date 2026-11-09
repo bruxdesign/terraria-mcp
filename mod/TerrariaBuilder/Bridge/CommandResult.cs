@@ -84,11 +84,16 @@ namespace TerrariaBuilder.Bridge
 		// The raw value, for arguments that may be text or a number (like a block name or ID).
 		public JsonNode Raw(string name) => _o[name];
 
-		public JsonArray List(string name)
+		public JsonArray List(string name) => List(name, required: true);
+
+		// With required: false, a missing list is fine (null comes back, no error).
+		public JsonArray List(string name, bool required)
 		{
 			JsonNode n = _o[name];
 			if (n is JsonArray a)
 				return a;
+			if (n is null && !required)
+				return null;
 			Fail(n is null ? $"missing \"{name}\"" : $"\"{name}\" must be a list");
 			return null;
 		}

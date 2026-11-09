@@ -24,8 +24,9 @@ namespace TerrariaBuilder.Building
 			|| type == TileID.HatRack
 			|| type == TileID.FoodPlatter
 			|| type == TileID.TeleportationPylon
-			|| type == TileID.LogicSensor
 			|| type == TileID.TargetDummy;
+		// Logic sensors aren't protected: their tile entity holds no items or text, and the builder
+		// creates it on placement and puts it right on undo (see Sensors).
 
 		public static string Describe(int type)
 		{
@@ -53,8 +54,11 @@ namespace TerrariaBuilder.Building
 				}
 			}
 
-			// Tile entities (including other mods' ones) cover their whole footprint.
+			// Tile entities (including other mods' ones) cover their whole footprint. Logic sensors
+			// are the exception (see above).
 			foreach (var kv in TileEntity.ByPosition) {
+				if (kv.Value is Terraria.GameContent.Tile_Entities.TELogicSensor)
+					continue;
 				Point16 origin = kv.Key;
 				if (origin.X < area.Left - 8 || origin.X > area.Right || origin.Y < area.Top - 8 || origin.Y > area.Bottom)
 					continue;

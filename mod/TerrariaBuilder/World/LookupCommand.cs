@@ -16,8 +16,8 @@ namespace TerrariaBuilder.World
 			int limit = args.Int("limit", 1, 50, fallback: 20);
 			if (args.Failed)
 				return CommandResult.Fail(args.Error);
-			if (kind is not ("any" or "block" or "wall" or "furniture"))
-				return CommandResult.Fail("\"kind\" must be any, block, wall or furniture");
+			if (kind is not ("any" or "block" or "wall" or "furniture" or "wiring"))
+				return CommandResult.Fail("\"kind\" must be any, block, wall, furniture or wiring");
 
 			return CommandRouter.OnMain(() => {
 				string key = Names.Normalize(query ?? "");
@@ -27,7 +27,8 @@ namespace TerrariaBuilder.World
 				var matches = Names.Items
 					.Select(i => (Item: i, Kind: Classify(i), Score: Names.MatchScore(key, i.Key)))
 					.Where(m => m.Score >= 0 && m.Kind != "other")
-					.Where(m => kind == "any" || m.Kind == kind || (kind == "block" && m.Kind is "platform" or "rope"))
+					.Where(m => kind == "any" || m.Kind == kind || (kind == "block" && m.Kind is "platform" or "rope")
+						|| (kind == "furniture" && m.Kind == "wiring"))
 					.OrderBy(m => m.Score)
 					.ThenBy(m => m.Item.Name.Length)
 					.Take(limit)
@@ -43,7 +44,9 @@ namespace TerrariaBuilder.World
 					if (item.Tile >= 0) {
 						entry["tile"] = $"{WorldQuery.TileName(item.Tile)} ({item.Tile})";
 						entry["style"] = item.Style;
-						if (itemKind == "furniture") {
+						if (itemKind == "wiring")
+							entry["does"] = Building.Wires.ComponentNote(item.Tile);
+						if (itemKind is "furniture" or "wiring") {
 							TileObjectData data = TileObjectData.GetTileData(item.Tile, item.Style);
 							entry["size"] = data != null ? $"{data.Width}x{data.Height}" : "1x1";
 							entry["needs"] = Building.Furniture.Needs(item.Tile, item.Style);
@@ -80,6 +83,8 @@ namespace TerrariaBuilder.World
 				return "platform";
 			if (Names.IsRope(i.Tile))
 				return "rope";
+			if (Building.Wires.ComponentNote(i.Tile) != null)
+				return "wiring";
 			return Names.IsBuildableBlock(i.Tile) ? "block" : "furniture";
 		}
 	}
