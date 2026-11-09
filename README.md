@@ -149,3 +149,9 @@ Each test builds near the player, checks the result and undoes what it built. Th
 ```powershell
 dotnet test tests\EditorTests
 ```
+
+## License
+
+MIT: you're free to use, change and share this, as long as the license notice comes along. See [LICENSE](LICENSE).
+
+Terraria is made by Re-Logic, and tModLoader by the tModLoader team. This project is unofficial and not connected to either of them, or to Anthropic.
