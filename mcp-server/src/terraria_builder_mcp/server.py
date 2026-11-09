@@ -36,6 +36,9 @@ Building:
   outer tile of its LEFT side and bottom-left (◣) on every outer tile of its RIGHT side, so
   each side is one smooth slant; the peak can be a full block or a half block. render_area
   draws slopes in their real shape (at scale 3 and up): check a roof with it after building.
+- Wiring: set_wires (or a blueprint's wires and actuators layers) lays red, blue, green and
+  yellow wire and actuators. Switches, levers, pressure plates, timers, logic gates and lamps
+  are furniture (place_furniture / objects layer). read_area's wires layer shows what's wired.
 - Ropes and chains (Rope, Chain, Vine Rope, Silk Rope, Web Rope) are climbable: place them like
   blocks (set_tiles, or a blueprint's tiles layer), one tile per segment in a vertical line,
   e.g. to reach a raised or floating build. They can't be sloped.
@@ -89,7 +92,7 @@ def read_area(
     width: int,
     height: int,
     mode: Literal["summary", "grid"] = "summary",
-    layers: list[Literal["tiles", "walls", "liquids", "slopes", "paint", "wall_paint"]] | None = None,
+    layers: list[Literal["tiles", "walls", "liquids", "slopes", "paint", "wall_paint", "wires", "actuators"]] | None = None,
 ):
     """Read a rectangle of the world. (x, y) is the top-left tile.
 
@@ -99,7 +102,10 @@ def read_area(
 
     mode="grid" (up to 200 x 150 tiles, and at most 30,000 cells across all layers): one text
     grid per requested layer, one character per tile, with a legend. '.' is empty (for slopes:
-    no block or a full block; for paint: unpainted). layers defaults to ["tiles"].
+    no block or a full block; for paint: unpainted). layers defaults to ["tiles"]. The wires
+    layer uses fixed characters, the same as a blueprint's wires layer (r red, b blue, g green,
+    y yellow, digits for mixes; see its "key"); the actuators layer shows a (actuator) and
+    A (actuator whose block is switched off right now).
     """
     args: dict = {"x": x, "y": y, "width": width, "height": height, "mode": mode}
     if layers:
@@ -113,7 +119,8 @@ def render_area(x: int, y: int, width: int, height: int, scale: int | None = Non
 
     (x, y) is the top-left tile. scale is pixels per tile (1-8); leave it out to pick
     automatically. Faint grid lines mark every x and y that's a multiple of 10, and the player
-    is outlined in magenta. Map colours show paint but not slopes; check slopes with read_area.
+    is outlined in magenta. Map colours show paint; at scale 3 and up, sloped and half blocks are
+    drawn in their real shape. Wire isn't drawn yet; check it with read_area's wires layer.
     """
     args: dict = {"x": x, "y": y, "width": width, "height": height}
     if scale is not None:
@@ -140,10 +147,14 @@ def lookup_items(
 # ---------- building ----------
 
 
+WireColor = Literal["red", "blue", "green", "yellow"]
+
+
 class LegendEntry(BaseModel):
-    """What one blueprint character places. Give exactly one of block, wall or object."""
+    """What one blueprint character places. Give exactly one of block, wall, object or wires."""
 
     block: str | None = Field(default=None, description='Block or platform item name, e.g. "Gray Brick", "Wood Platform".')
+    wires: list[WireColor] | None = Field(default=None, description="For the wires layer only: the wire colours this character lays (the built-in characters r, b, g, y, digits and * need no legend entry).")
     wall: str | None = Field(default=None, description='Wall item name, e.g. "Wood Wall".')
     object: str | None = Field(default=None, description='Furniture item name, e.g. "Wooden Door", "Wooden Table", "Torch".')
     paint: str | None = Field(default=None, description='Paint name for a block or wall, e.g. "Red", "Deep Blue", "White".')
@@ -159,8 +170,19 @@ def place_blueprint(
     tiles: list[str] | None = None,
     walls: list[str] | None = None,
     objects: list[str] | None = None,
+    wires: list[str] | None = None,
+    actuators: list[str] | None = None,
 ):
     """Build a whole structure from text grids in one call (one undo step). (x, y) is the top-left tile.
+
+    Wiring layers (optional, laid last): in wires, each character is the wire on that tile:
+    r red, b blue, g green, y yellow, 1 red+blue, 2 red+green, 3 red+yellow, 4 blue+green,
+    5 blue+yellow, 6 green+yellow, 7 red+blue+green, 8 red+blue+yellow, 9 red+green+yellow,
+    0 blue+green+yellow, * all four, or a legend character with {"wires": [...]}; '_' removes
+    all wire there. Wire can run through empty tiles, blocks, walls and furniture; a switch,
+    lever, pressure plate or timer sends a signal down every wire touching it, and everything on
+    that colour activates. In actuators, any character puts an actuator on that tile's block
+    ('_' removes one); an actuator switches its block on and off when signalled.
 
     tiles, walls and objects are lists of rows, top row first, one character per tile, all
     starting at (x, y). In every layer '.' (or a space) leaves the tile as it is; in tiles and
@@ -197,7 +219,49 @@ def place_blueprint(
         args["walls"] = walls
     if objects is not None:
         args["objects"] = objects
+    if wires is not None:
+        args["wires"] = wires
+    if actuators is not None:
+        args["actuators"] = actuators
     return call("place_blueprint", args)
+
+
+class Point(BaseModel):
+    x: int
+    y: int
+
+
+class WireRun(BaseModel):
+    """Wire along a path: straight horizontal or vertical runs from point to point."""
+
+    color: WireColor | list[WireColor] = Field(description='One colour, or several laid together, e.g. ["red", "blue"].')
+    path: list[Point] = Field(description="Corner points; each step from one point to the next must be horizontal or vertical. One point = one tile.")
+    remove: bool = Field(default=False, description="Remove these colours along the path instead of laying them.")
+
+
+class ActuatorChange(BaseModel):
+    x: int
+    y: int
+    remove: bool = False
+
+
+@mcp.tool()
+def set_wires(wires: list[WireRun] | None = None, actuators: list[ActuatorChange] | None = None):
+    """Lay or remove wire, and add or remove actuators, in one call (one undo step).
+
+    Wire lives on tiles, so it can run through empty space, blocks, walls and furniture. Colours
+    are separate circuits: a switch, lever, pressure plate or timer signals every wire touching
+    it, and everything on that colour activates (doors toggle, lamps and torches toggle, traps
+    fire, actuated blocks switch on and off). Put a Junction Box where two wires of the same
+    colour must cross without joining. Actuators go on blocks; protected objects and the blocks
+    holding them up are refused. Check the result with read_area's "wires" and "actuators" layers.
+    """
+    args: dict = {}
+    if wires:
+        args["wires"] = [w.model_dump() for w in wires]
+    if actuators:
+        args["actuators"] = [a.model_dump() for a in actuators]
+    return call("set_wires", args)
 
 
 class FurniturePlacement(BaseModel):

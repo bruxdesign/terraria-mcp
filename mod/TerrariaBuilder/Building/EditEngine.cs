@@ -8,14 +8,16 @@ using TerrariaBuilder.World;
 
 namespace TerrariaBuilder.Building
 {
-	internal enum OpKind { PlaceBlock, RemoveBlock, ModifyBlock, SetWall, RemoveWall, PaintWall, RemoveLiquid, PlaceObject, PlaceLiquid }
+	internal enum OpKind { PlaceBlock, RemoveBlock, ModifyBlock, SetWall, RemoveWall, PaintWall, RemoveLiquid, PlaceObject, PlaceLiquid,
+		AddWire, RemoveWire, AddActuator, RemoveActuator }
 
 	// One change to one tile (or, for PlaceObject, one piece of furniture whose bottom-left tile is X, Y).
 	//   Paint: -1 = leave as is (PlaceBlock/SetWall then mean "unpainted"), 0 = remove paint, 1+ = a paint.
 	//   Shape: Keep = leave as is (PlaceBlock then means "full").
 	//   Style: which variant, e.g. which wood a platform or chair is made of.
 	//   Dir:   which way furniture faces: -1 left, 1 right.
-	//   Type:  the block, wall or furniture tile; for PlaceLiquid, the LiquidID.
+	//   Type:  the block, wall or furniture tile; for PlaceLiquid, the LiquidID; for AddWire and
+	//          RemoveWire, the wire colours as a Wires mask.
 	internal readonly record struct EditOp(int X, int Y, OpKind Kind, int Type = 0, int Style = 0, int Paint = -1, Shape Shape = Shape.Keep, int Dir = 1)
 	{
 		public bool TouchesBlock => Kind is OpKind.PlaceBlock or OpKind.RemoveBlock;
@@ -129,12 +131,15 @@ namespace TerrariaBuilder.Building
 			}
 
 			foreach (EditOp op in ops) {
-				// Painting can't break anything, so it's allowed on protected objects too.
-				bool paintOnly = op.Kind == OpKind.PaintWall || (op.Kind == OpKind.ModifyBlock && op.Shape == Shape.Keep);
-				if (!paintOnly && guarded.TryGetValue(Protection.Key(op.X, op.Y), out string what))
+				// Painting and wiring can't break anything, so they're allowed on protected objects too.
+				bool harmless = op.Kind is OpKind.PaintWall or OpKind.AddWire or OpKind.RemoveWire
+					|| (op.Kind == OpKind.ModifyBlock && op.Shape == Shape.Keep);
+				if (!harmless && guarded.TryGetValue(Protection.Key(op.X, op.Y), out string what))
 					Report(op.X, op.Y, $"({op.X}, {op.Y}) is part of a {what}");
 
-				if (op.TouchesBlock) {
+				// An actuator can switch its block off, so it follows the same rules as changing the
+				// block: not under a protected object, not holding a sign.
+				if (op.TouchesBlock || op.Kind == OpKind.AddActuator) {
 					// Removing or replacing the block under a protected object would break it.
 					if (guarded.TryGetValue(Protection.Key(op.X, op.Y - 1), out string above))
 						Report(op.X, op.Y, $"({op.X}, {op.Y}) holds up a {above} at ({op.X}, {op.Y - 1})");
@@ -392,6 +397,28 @@ namespace TerrariaBuilder.Building
 
 				case OpKind.PlaceObject:
 					return PlaceObject(op, out why);
+
+				case OpKind.AddWire:
+				case OpKind.RemoveWire:
+					return Wires.Change(t, op.Type, add: op.Kind == OpKind.AddWire) ? Outcome.Changed : Outcome.Unchanged;
+
+				case OpKind.AddActuator:
+					if (!t.HasTile) {
+						why = "actuators go on blocks, and there's no block here";
+						return Outcome.Failed;
+					}
+					if (t.HasActuator)
+						return Outcome.Unchanged;
+					t.HasActuator = true;
+					return Outcome.Changed;
+
+				case OpKind.RemoveActuator:
+					if (!t.HasActuator)
+						return Outcome.Unchanged;
+					t.HasActuator = false;
+					t.IsActuated = false;   // a block switched off by its actuator would otherwise stay off
+					WorldGen.SquareTileFrame(op.X, op.Y, true);
+					return Outcome.Changed;
 
 				case OpKind.PlaceLiquid:
 					if (IsSolid(t)) {

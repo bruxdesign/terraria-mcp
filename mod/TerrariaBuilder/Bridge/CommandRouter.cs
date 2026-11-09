@@ -47,6 +47,7 @@ namespace TerrariaBuilder.Bridge
 				"place_furniture" => BuildCommands.PlaceFurniture(args),
 				"check_housing" => HousingCommand.Run(args),
 				"place_liquid" => BuildCommands.PlaceLiquid(args),
+				"set_wires" => BuildCommands.SetWires(args),
 				// Request editor checks (not MCP tools): open it with text, read back its state.
 				"editor_open" => OnMain(() => {
 					UI.EditorSystem.Open(args.Str("text"));

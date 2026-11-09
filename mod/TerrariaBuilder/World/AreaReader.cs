@@ -22,7 +22,7 @@ namespace TerrariaBuilder.World
 
 		// Characters handed out to tile/wall kinds, most common first. '.' is always "empty".
 		private const string Pool = "#=%&+*@$ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789~^:;<>!/|()[]{}";
-		private static readonly string[] AllLayers = { "tiles", "walls", "liquids", "slopes", "paint", "wall_paint" };
+		private static readonly string[] AllLayers = { "tiles", "walls", "liquids", "slopes", "paint", "wall_paint", "wires", "actuators" };
 
 		public static CommandResult Run(Args args)
 		{
@@ -84,6 +84,17 @@ namespace TerrariaBuilder.World
 				"The legend gives each character's name and game ID.";
 
 			foreach (string layer in layers) {
+				if (layer == "wires") {
+					result[layer] = FixedLayer(area, t => Wires.Get(t), m => m == 0 ? '.' : Wires.Char(m), Wires.Name,
+						"Fixed characters, the same as a blueprint's wires layer: " + Wires.Key + ".");
+					continue;
+				}
+				if (layer == "actuators") {
+					result[layer] = FixedLayer(area, t => !t.HasActuator ? 0 : t.IsActuated ? 2 : 1, k => k switch { 1 => 'a', 2 => 'A', _ => '.' },
+						k => k == 2 ? "actuator, block switched off" : "actuator",
+						"a = actuator, A = actuator whose block is switched off (non-solid) right now.");
+					continue;
+				}
 				result[layer] = layer switch {
 					"tiles" => EncodeLayer(area, t => t.HasTile ? t.TileType : -1, WorldQuery.TileName),
 					"walls" => EncodeLayer(area, t => t.WallType != WallID.None ? t.WallType : -1, WorldQuery.WallName),
@@ -94,6 +105,29 @@ namespace TerrariaBuilder.World
 					_ => EncodeLayer(area, t => t.WallType != WallID.None && t.WallColor != PaintID.None ? t.WallColor : -1, Names.PaintName),
 				};
 			}
+		}
+
+		// A layer whose characters never change with the area read (so reads can be compared and
+		// pasted back into a blueprint). kindOf returns 0 for "nothing here".
+		private static JsonObject FixedLayer(TileRect area, Func<Tile, int> kindOf, Func<int, char> charOf, Func<int, string> nameOf, string key)
+		{
+			var seen = new SortedSet<int>();
+			var rows = new JsonArray();
+			var sb = new StringBuilder(area.Width);
+			for (int j = area.Top; j <= area.Bottom; j++) {
+				sb.Clear();
+				for (int i = area.Left; i <= area.Right; i++) {
+					int kind = kindOf(Main.tile[i, j]);
+					if (kind != 0)
+						seen.Add(kind);
+					sb.Append(charOf(kind));
+				}
+				rows.Add(sb.ToString());
+			}
+			var legend = new JsonObject();
+			foreach (int kind in seen)
+				legend[charOf(kind).ToString()] = nameOf(kind);
+			return new JsonObject { ["legend"] = legend, ["key"] = key, ["rows"] = rows };
 		}
 
 		private static JsonObject EncodeLayer(TileRect area, Func<Tile, int> kindOf, Func<int, string> nameOf)

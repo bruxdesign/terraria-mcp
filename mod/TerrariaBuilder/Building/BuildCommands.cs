@@ -212,16 +212,19 @@ namespace TerrariaBuilder.Building
 			JsonNode tilesNode = args.Raw("tiles");
 			JsonNode wallsNode = args.Raw("walls");
 			JsonNode objectsNode = args.Raw("objects");
+			JsonNode wiresNode = args.Raw("wires");
+			JsonNode actuatorsNode = args.Raw("actuators");
 			if (args.Failed)
 				return CommandResult.Fail(args.Error);
-			if (tilesNode == null && wallsNode == null && objectsNode == null)
-				return CommandResult.Fail("give at least one layer: \"tiles\", \"walls\" and/or \"objects\"");
+			if (tilesNode == null && wallsNode == null && objectsNode == null && wiresNode == null && actuatorsNode == null)
+				return CommandResult.Fail("give at least one layer: \"tiles\", \"walls\", \"objects\", \"wires\" and/or \"actuators\"");
 			if (legendNode is not JsonObject legend)
 				return CommandResult.Fail("\"legend\" must be an object mapping single characters to {\"block\": ...}, {\"wall\": ...} or {\"object\": ...}");
 
 			return CommandRouter.OnMain(() => {
 				// Legend
 				var entries = new Dictionary<char, EditOp>();
+				var wireSets = new Dictionary<char, int>();   // legend entries like {"wires": ["red", "blue"]}
 				foreach (var kv in legend) {
 					string where = $"legend '{kv.Key}'";
 					if (kv.Key.Length != 1)
@@ -233,6 +236,12 @@ namespace TerrariaBuilder.Building
 						return CommandResult.Fail($"{where}: must be an object like {{\"block\": \"Gray Brick\"}}");
 
 					var entry = new Args(entryObject);
+					if (entry.Raw("wires") is JsonNode wireColors) {
+						if (!Wires.TryParse(wireColors, out int wireMask, out string wireError))
+							return CommandResult.Fail($"{where}: {wireError}");
+						wireSets[ch] = wireMask;
+						continue;
+					}
 					JsonNode block = entry.Raw("block");
 					JsonNode wall = entry.Raw("wall");
 					JsonNode obj = entry.Raw("object") ?? entry.Raw("furniture");
@@ -333,18 +342,139 @@ namespace TerrariaBuilder.Building
 					}
 				}
 
+				// Wires layer: a colour character per tile (see Wires.Key) or a legend wire entry;
+				// '_' removes all wire there. Actuators layer: any character adds one, '_' removes one.
+				var wiring = new List<EditOp>();
+				foreach ((string layer, JsonNode node) in new[] { ("wires", wiresNode), ("actuators", actuatorsNode) }) {
+					if (node == null)
+						continue;
+					if (!TryGetRows(node, out List<string> rows))
+						return CommandResult.Fail($"\"{layer}\" must be a list of text rows (or one text block with a row per line)");
+					height = System.Math.Max(height, rows.Count);
+					width = System.Math.Max(width, rows.Count == 0 ? 0 : rows.Max(r => r.Length));
+					for (int r = 0; r < rows.Count; r++) {
+						for (int c = 0; c < rows[r].Length; c++) {
+							char ch = rows[r][c];
+							if (ch is '.' or ' ')
+								continue;
+							int tx = x + c, ty = y + r;
+							if (layer == "actuators") {
+								wiring.Add(new EditOp(tx, ty, ch == '_' ? OpKind.RemoveActuator : OpKind.AddActuator));
+								continue;
+							}
+							if (ch == '_') {
+								wiring.Add(new EditOp(tx, ty, OpKind.RemoveWire, Wires.Red | Wires.Blue | Wires.Green | Wires.Yellow));
+								continue;
+							}
+							if (!wireSets.TryGetValue(ch, out int mask) && !Wires.TryMaskOfChar(ch, out mask))
+								return CommandResult.Fail($"wires row {r + 1}, column {c + 1}: '{ch}' isn't a wire character ({Wires.Key}) or a legend entry like {{\"wires\": [\"red\", \"blue\"]}}");
+							wiring.Add(new EditOp(tx, ty, OpKind.AddWire, mask));
+						}
+					}
+				}
+
 				// Removals, then blocks bottom-up (so things that need support get it first), then
-				// walls, then furniture (which needs the floor and walls), torches last.
+				// walls, then furniture (which needs the floor and walls), torches last, then wiring.
 				List<EditOp> ordered = removals
 					.Concat(blocks.OrderByDescending(o => o.Y).ThenBy(o => o.X))
 					.Concat(walls)
 					.Concat(OrderObjects(objects))
+					.Concat(wiring)
 					.ToList();
 				if (ordered.Count == 0)
 					return CommandResult.Fail("the blueprint doesn't change anything (it's all '.')");
 
 				return EditEngine.Apply($"place_blueprint {width}x{height} at ({x}, {y})", ordered);
 			});
+		}
+
+		// set_wires: {"wires": [{"color": "red" | ["red","blue"], "path": [{"x","y"}, ...] or [[x,y], ...], "remove": false}],
+		//             "actuators": [{"x","y","remove": false}]}
+		// Each path runs in straight horizontal or vertical lines from point to point; one point is
+		// a single tile. Wire goes on any tile (empty, block, wall, furniture); actuators go on blocks.
+		public static CommandResult SetWires(Args args)
+		{
+			JsonArray wires = args.List("wires", required: false);
+			JsonArray actuators = args.List("actuators", required: false);
+			if (args.Failed)
+				return CommandResult.Fail(args.Error);
+			if ((wires?.Count ?? 0) + (actuators?.Count ?? 0) == 0)
+				return CommandResult.Fail("give \"wires\" and/or \"actuators\"");
+
+			var ops = new List<EditOp>();
+			for (int n = 0; n < (wires?.Count ?? 0); n++) {
+				var w = new Args(wires[n] as JsonObject);
+				JsonNode color = w.Raw("color") ?? w.Raw("colors");
+				JsonArray path = w.List("path");
+				bool remove = w.Bool("remove", false);
+				if (w.Failed)
+					return CommandResult.Fail($"wire #{n + 1}: {w.Error}");
+				if (!Wires.TryParse(color, out int mask, out string colorError))
+					return CommandResult.Fail($"wire #{n + 1}: {colorError}");
+				if (!TryPath(path, out List<(int x, int y)> tiles, out string pathError))
+					return CommandResult.Fail($"wire #{n + 1}: {pathError}");
+				foreach ((int x, int y) in tiles)
+					ops.Add(new EditOp(x, y, remove ? OpKind.RemoveWire : OpKind.AddWire, mask));
+			}
+			for (int n = 0; n < (actuators?.Count ?? 0); n++) {
+				var a = new Args(actuators[n] as JsonObject);
+				int x = a.Int("x");
+				int y = a.Int("y");
+				bool remove = a.Bool("remove", false);
+				if (a.Failed)
+					return CommandResult.Fail($"actuator #{n + 1}: {a.Error}");
+				ops.Add(new EditOp(x, y, remove ? OpKind.RemoveActuator : OpKind.AddActuator));
+			}
+			if (ops.Count > EditEngine.MaxOps)
+				return CommandResult.Fail($"too many tiles in one call ({ops.Count}; limit {EditEngine.MaxOps})");
+			return CommandRouter.OnMain(() => EditEngine.Apply($"set_wires ({ops.Count} changes)", ops));
+		}
+
+		// Points joined by straight horizontal or vertical runs, as the tiles they cover.
+		private static bool TryPath(JsonArray path, out List<(int x, int y)> tiles, out string error)
+		{
+			tiles = new List<(int, int)>();
+			error = null;
+			var points = new List<(int x, int y)>();
+			foreach (JsonNode p in path) {
+				if (p is JsonArray pair && pair.Count == 2 && pair[0] is JsonValue px && px.TryGetValue(out int ax) && pair[1] is JsonValue py && py.TryGetValue(out int ay)) {
+					points.Add((ax, ay));
+				}
+				else if (p is JsonObject o) {
+					var pa = new Args(o);
+					int x = pa.Int("x"), y = pa.Int("y");
+					if (pa.Failed) {
+						error = $"path point #{points.Count + 1}: {pa.Error}";
+						return false;
+					}
+					points.Add((x, y));
+				}
+				else {
+					error = $"path point #{points.Count + 1} must be {{\"x\", \"y\"}} or [x, y]";
+					return false;
+				}
+			}
+			if (points.Count == 0) {
+				error = "\"path\" is empty";
+				return false;
+			}
+			tiles.Add(points[0]);
+			for (int i = 1; i < points.Count; i++) {
+				(int x0, int y0) = points[i - 1];
+				(int x1, int y1) = points[i];
+				if (x0 != x1 && y0 != y1) {
+					error = $"from ({x0}, {y0}) to ({x1}, {y1}) isn't a straight line; wire runs go horizontally or vertically, so add a corner point like ({x1}, {y0})";
+					return false;
+				}
+				int dx = System.Math.Sign(x1 - x0), dy = System.Math.Sign(y1 - y0);
+				for (int x = x0 + dx, y = y0 + dy; ; x += dx, y += dy) {
+					tiles.Add((x, y));
+					if (x == x1 && y == y1)
+						break;
+				}
+			}
+			tiles = tiles.Distinct().ToList();
+			return true;
 		}
 
 		// place_furniture: {"items": [{"x", "y" (bottom-left tile), "item": "Wooden Chair", "facing": "right"}]}
