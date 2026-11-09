@@ -13,7 +13,12 @@ Nov 8, 2026 · @bruxdesign · draft 1
   The code: new edit kinds `AddWire` / `RemoveWire` / `AddActuator` / `RemoveActuator`. Wire is allowed on protected tiles; actuators follow the block rules. `Building/Wires.cs` holds the colour masks and fixed characters shared by blueprints and `read_area`. There's a `set_wires` tool (15 MCP tools), `wires` and `actuators` layers in `place_blueprint`, and the same layers in `read_area`. `render_area`'s description was also corrected (it does draw slopes).
 
   **Not yet confirmed in game:** flipping the rig's switches. You couldn't find the rig (it was 86 tiles east and 29 up from you). The first circuit test in W2/W3 covers it.
-- **Next: W2.** A wire overlay in `render_area` and a "wiring" kind in `lookup_items`. (`read_area`'s wires layer is already done, in W1.)
+- **W2: done (Nov 8), branch `builder/wiring-w2`.**
+  - **Wire overlay.** `render_area` takes `wires: true` (scale 3+, clearest at 6–8). It draws each colour as a thin line joining tile centres, offset per colour so parallel wires stay apart; a lone wired tile gets a dot; actuators are small orange squares. Checked on the W1 rig: the red run over the gate to the torch, the blue run from switch B into the gate, and the three actuators all show exactly as laid. The plain picture is unchanged.
+  - **"wiring" kind in `lookup_items`.** It covers switches, levers, pressure plates, timers, logic sensors, gates and lamps, junction boxes, pixel boxes, wire bulbs, traps, explosives, teleporters, statues and pumps, each with a "does" note. The notes warn where undo can't help (explosives, pumps, spawning statues, traps). Wiring components also show up in furniture searches, since they're placed like furniture.
+  - The Pixel Box note doesn't claim its exact signal rule, because it isn't confirmed; W3 should test it.
+  - The W2 plan's test ("Claude describes a hand-built circuit") was replaced by checking the overlay against the known W1 rig.
+- **Next: W3.** Place every component in game, logic sensors (decision pending), and the first switched circuits (which also confirms W1's switching).
 
 ## The goal
 

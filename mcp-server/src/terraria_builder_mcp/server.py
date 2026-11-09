@@ -114,17 +114,21 @@ def read_area(
 
 
 @mcp.tool()
-def render_area(x: int, y: int, width: int, height: int, scale: int | None = None):
+def render_area(x: int, y: int, width: int, height: int, scale: int | None = None, wires: bool = False):
     """A picture of a rectangle of the world (up to 600 x 400 tiles), in the game's map colours.
 
     (x, y) is the top-left tile. scale is pixels per tile (1-8); leave it out to pick
     automatically. Faint grid lines mark every x and y that's a multiple of 10, and the player
     is outlined in magenta. Map colours show paint; at scale 3 and up, sloped and half blocks are
-    drawn in their real shape. Wire isn't drawn yet; check it with read_area's wires layer.
+    drawn in their real shape. wires=True (scale 3 and up; 6-8 is clearest) also draws wire as
+    thin red/blue/green/yellow lines joining tile centres, and actuators as small orange squares,
+    to check a circuit's routing.
     """
     args: dict = {"x": x, "y": y, "width": width, "height": height}
     if scale is not None:
         args["scale"] = scale
+    if wires:
+        args["wires"] = True
     result = call("render_area", args)
     png = base64.b64decode(result.pop("png_base64"))
     return [Image(data=png, format="png"), json.dumps(result, indent=1)]
@@ -133,13 +137,16 @@ def render_area(x: int, y: int, width: int, height: int, scale: int | None = Non
 @mcp.tool()
 def lookup_items(
     query: str,
-    kind: Literal["any", "block", "wall", "furniture"] = "any",
+    kind: Literal["any", "block", "wall", "furniture", "wiring"] = "any",
     limit: int = 20,
 ):
-    """Search placeable items by in-game name, e.g. "brick", "dynasty", "glass wall".
+    """Search placeable items by in-game name, e.g. "brick", "dynasty", "glass wall", "logic gate".
 
-    Each match says what it places: a block, platform, wall, or furniture (with its size in
-    tiles). Use the name as "block" or "wall" in the building tools. Up to 50 results.
+    Each match says what it places: a block, platform, rope, wall, furniture or wiring
+    component (with its size in tiles and what it needs). Wiring components (switches, levers,
+    pressure plates, timers, logic gates and lamps, junction boxes, pixel boxes, traps,
+    teleporters...) also say what they do in a circuit; they're placed like furniture. Use the
+    name as "block" or "wall" in the building tools. Up to 50 results.
     """
     return call("lookup_items", {"query": query, "kind": kind, "limit": limit})
 

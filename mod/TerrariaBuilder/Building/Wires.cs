@@ -58,6 +58,28 @@ namespace TerrariaBuilder.Building
 			"r red, b blue, g green, y yellow; combinations: 1 red+blue, 2 red+green, 3 red+yellow, 4 blue+green, " +
 			"5 blue+yellow, 6 green+yellow, 7 red+blue+green, 8 red+blue+yellow, 9 red+green+yellow, 0 blue+green+yellow, * all four";
 
+		// What a wiring component does, for lookup_items (null: not a wiring component). Doors,
+		// torches, lamps, candles and chandeliers also switch when signalled, but they're furniture.
+		public static string ComponentNote(int tileType) => tileType switch {
+			Terraria.ID.TileID.Switches => "input: sends a signal down every wire touching it each time it's hit",
+			Terraria.ID.TileID.Lever => "input: sends a signal each time it's flipped (2x2)",
+			Terraria.ID.TileID.PressurePlates => "input: signals when stepped on; the colour decides by whom (players, enemies, or both)",
+			Terraria.ID.TileID.Timers => "input: once switched on (hit it, or signal it), signals again every 1/2, 1, 3 or 5 seconds until switched off",
+			Terraria.ID.TileID.LogicSensor => "input: signals when its condition (day, night, player above...) becomes true or false",
+			Terraria.ID.TileID.LogicGateLamp => "gate input: stack above a logic gate; each signal toggles it on/off (faulty lamps make the gate fire at random)",
+			Terraria.ID.TileID.LogicGate => "gate: sits at the bottom of a column of logic gate lamps; when its result (AND, OR, NAND, NOR, XOR, XNOR of the lamps) changes, it signals the wires on its own tile",
+			Terraria.ID.TileID.WirePipe => "junction box: carries a signal straight across where two wires of the same colour cross (or turns it, by style), so they don't join",
+			Terraria.ID.TileID.PixelBox => "display: one pixel that lights up or goes dark when signalled (it reacts to wires coming from different directions, so test its pattern); grids of them make screens",
+			Terraria.ID.TileID.WireBulb => "display: shows which wire colours on its tile were last signalled",
+			Terraria.ID.TileID.Traps => "output: fires a dart, flame or spear when signalled (it can hurt the player)",
+			Terraria.ID.TileID.Explosives => "output: EXPLODES when signalled, destroying blocks around it; undo can't bring those back",
+			Terraria.ID.TileID.Teleporter => "output: two teleporters on one wire swap whoever stands on them when signalled",
+			Terraria.ID.TileID.Statues => "output: many statues spawn a creature or item when signalled",
+			Terraria.ID.TileID.InletPump => "output: pumps liquid in when signalled (to a linked outlet pump); flowed liquid can't be undone",
+			Terraria.ID.TileID.OutletPump => "output: pumps liquid out when signalled (from a linked inlet pump); flowed liquid can't be undone",
+			_ => null,
+		};
+
 		// "red", or a list like ["red", "blue"], into a mask.
 		public static bool TryParse(JsonNode node, out int mask, out string error)
 		{
