@@ -199,7 +199,7 @@ An MCP server can only answer when an AI calls it; it can't start a conversation
 
 - The bridge runs Claude Code non-interactively: `claude -p` with the lock-down flags above and `--output-format json`, so it can read back the reply and the session ID.
 - Follow-ups pass `--resume <session id>` so Claude remembers the last build. `/mcp new` drops the saved ID and starts fresh.
-- Claude Code 2.1.302 is already installed on this PC, and all the flags above are in that version.
+- Built against Claude Code 2.1.302; all the flags above are in that version.
 - It uses your existing Claude sign-in, so each `/mcp` counts toward your plan's usage limits; there's no separate bill. A long build session can hit those limits sooner than normal chat. We'll check your plan's limits in phase 6.
 - If that ever becomes a problem, the bridge can switch to the Claude API (an API key, billed per use) without changing the mod or the MCP server.
 
