@@ -54,6 +54,8 @@ namespace TerrariaBuilder.Bridge
 					return CommandResult.Success(UI.EditorSystem.IsOpen ? "opened" : "not available");
 				}),
 				"editor_state" => OnMain(EditorState),
+				// Test helper (not an MCP tool): tile entities in an area, e.g. logic sensors.
+				"tile_entities" => OnMain(() => TileEntitiesIn(args)),
 				"undo_last" => BuildCommands.UndoLast(),
 				_ => CommandResult.Fail($"unknown command \"{cmd}\""),
 			};
@@ -81,6 +83,25 @@ namespace TerrariaBuilder.Bridge
 			["undo_steps"] = UndoStack.Count,
 			["mod_version"] = ModContent.GetInstance<TerrariaBuilder>().Version.ToString(),
 		});
+
+		private static CommandResult TileEntitiesIn(Args args)
+		{
+			int x = args.Int("x"), y = args.Int("y"), w = args.Int("width", 1, 1000), h = args.Int("height", 1, 1000);
+			if (args.Failed)
+				return CommandResult.Fail(args.Error);
+			var list = new JsonArray();
+			foreach (var kv in Terraria.DataStructures.TileEntity.ByPosition) {
+				if (kv.Key.X < x || kv.Key.X >= x + w || kv.Key.Y < y || kv.Key.Y >= y + h)
+					continue;
+				var entry = new JsonObject { ["x"] = kv.Key.X, ["y"] = kv.Key.Y, ["type"] = kv.Value.GetType().Name, ["id"] = kv.Value.ID };
+				if (kv.Value is Terraria.GameContent.Tile_Entities.TELogicSensor sensor) {
+					entry["check"] = sensor.logicCheck.ToString();
+					entry["on"] = sensor.On;
+				}
+				list.Add(entry);
+			}
+			return CommandResult.Success(new JsonObject { ["entities"] = list });
+		}
 
 		private static CommandResult EditorState()
 		{

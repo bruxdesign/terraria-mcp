@@ -464,6 +464,8 @@ namespace TerrariaBuilder.Building
 
 			bool placed = WorldGen.PlaceObject(ox, oy, op.Type, mute: true, style: op.Style, direction: op.Dir);
 			if (placed && origin.HasTile && origin.TileType == op.Type) {
+				if (Sensors.IsSensor(op.Type))
+					Sensors.AfterPlaced(ox, oy, op.Style, op.Dir);
 				WorldGen.RangeFrame(fp.Left - 1, fp.Top - 1, fp.Right + 1, fp.Bottom + 1);
 				return Outcome.Changed;
 			}
@@ -505,10 +507,12 @@ namespace TerrariaBuilder.Building
 
 			ItemSweep sweep = ItemSweep.Begin();
 			s.Restore();
+			(int sensorsRemoved, int sensorsCreated) = Sensors.Reconcile(s.Area);
 			int itemsRemoved = sweep.End(s.Area);
 			UndoStack.Pop();
 
 			return CommandResult.Success(new JsonObject {
+				["sensor_entities_fixed"] = sensorsRemoved + sensorsCreated == 0 ? null : $"{sensorsRemoved} removed, {sensorsCreated} recreated",
 				["undone"] = s.Label,
 				["undo_id"] = s.Id,
 				["area_restored"] = s.Area.ToAreaJson(),

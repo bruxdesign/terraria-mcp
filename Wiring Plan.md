@@ -18,7 +18,17 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - **"wiring" kind in `lookup_items`.** It covers switches, levers, pressure plates, timers, logic sensors, gates and lamps, junction boxes, pixel boxes, wire bulbs, traps, explosives, teleporters, statues and pumps, each with a "does" note. The notes warn where undo can't help (explosives, pumps, spawning statues, traps). Wiring components also show up in furniture searches, since they're placed like furniture.
   - The Pixel Box note doesn't claim its exact signal rule, because it isn't confirmed; W3 should test it.
   - The W2 plan's test ("Claude describes a hand-built circuit") was replaced by checking the overlay against the known W1 rig.
-- **Next: W3.** Place every component in game, logic sensors (decision pending), and the first switched circuits (which also confirms W1's switching).
+- **W3: done (Nov 8), branch `builder/wiring-w3`.** `mcp-server\test_wiring_w3.py` passes 22/22 against the game, and all three test circuits work in game, as you checked:
+  - a red pressure plate opens and closes a door
+  - an AND lock: switch 1 lights lamp 1 and switch 2 lights lamp 2, both on an AND gate; door 2 opens only when both are on, and closes when either goes off
+  - a "player above" sensor switches a torch as you walk over it
+
+  This also confirms W1's wiring carries signals in game.
+  - **Placement.** Switch, lever, timer, pressure plate, junction box, pixel box, wire bulb, Day and Player Above sensors, and an AND gate with an Off and an On lamp stacked on it all place through `place_furniture` with no changes needed.
+  - **Logic sensors are allowed** (they were protected before). After placing a sensor, the builder runs the game's own placement hook (`TELogicSensor.Hook_AfterPlacement`), so it gets its tile entity. After any undo, `Sensors.Reconcile` removes entities whose sensor tile is gone and recreates them for sensor tiles that came back; the undo reply reports it. Removal is done straight from the game's lists, because `TELogicSensor.Kill` sends a signal down the wire for some sensor types that are on. Checked: the entity is made on build, gone when the sensor is removed, recreated when that removal is undone, and gone when the build is undone.
+  - **A `tile_entities` listener command** (a test helper, not an MCP tool) lists tile entities in an area.
+  - **Site finding.** The land near spawn is too rugged for a wide rig: across 41 columns the ground varies by 20–40 tiles, and the flatter spots are wooded. The board was narrowed to 22 columns with a Stone Slab foundation, and still landed 353 tiles east of spawn. Bigger machines will need the same foundation approach, or a site picked by the player.
+- **Next: W4 (optional).** A `trigger` tool so Claude can test its own circuits.
 
 ## The goal
 
