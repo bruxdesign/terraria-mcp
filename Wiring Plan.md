@@ -28,7 +28,22 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - **Logic sensors are allowed** (they were protected before). After placing a sensor, the builder runs the game's own placement hook (`TELogicSensor.Hook_AfterPlacement`), so it gets its tile entity. After any undo, `Sensors.Reconcile` removes entities whose sensor tile is gone and recreates them for sensor tiles that came back; the undo reply reports it. Removal is done straight from the game's lists, because `TELogicSensor.Kill` sends a signal down the wire for some sensor types that are on. Checked: the entity is made on build, gone when the sensor is removed, recreated when that removal is undone, and gone when the build is undone.
   - **A `tile_entities` listener command** (a test helper, not an MCP tool) lists tile entities in an area.
   - **Site finding.** The land near spawn is too rugged for a wide rig: across 41 columns the ground varies by 20–40 tiles, and the flatter spots are wooded. The board was narrowed to 22 columns with a Stone Slab foundation, and still landed 353 tiles east of spawn. Bigger machines will need the same foundation approach, or a site picked by the player.
-- **Next: W4 (optional).** A `trigger` tool so Claude can test its own circuits.
+- **W4: done (Nov 8), branch `builder/wiring-w4`.** `mcp-server\test_wiring_w4.py` passes 11/11 against the game. A rig floating in clear air was tested entirely by Claude:
+  - a switch toggles a torch
+  - the AND lock: switch 1 lights lamp 1 with the door still shut; switch 2 lights lamp 2, the gate turns on and the door opens; switch 1 again closes it
+  - a 1-second timer starts
+  - a switch whose circuit reaches a **dart trap through an XOR gate** is refused with nothing changed
+  - a door can't be "triggered"
+  - after undoing, the AND lock is back to both lamps off
+
+  What's in it:
+  - `trigger(x, y)` (16 MCP tools) for switches, levers, pressure plates, projectile pads, timers and detonators.
+  - **The trace** (`Building/Trigger.cs`) follows every wire colour tile to tile. A logic gate lamp it reaches adds that gate's own wires, because the gate signals them when its result changes.
+  - **Refusals:** traps, explosives, land mines, geysers, cannons, snowball launchers, statues, teleporters, pumps, grates, sundials and moondials. Also an actuated block that would turn solid inside the player, and circuits bigger than 200 x 150.
+  - **Running it:** a snapshot of the circuit's area, then `Wiring.HitSwitch`, and 150 ms later a tile-by-tile comparison, grouped by object (lamps on/off, gates on/off, doors opened/closed, actuated blocks, torches). It's one undo step.
+  - **Also fixed:** dart traps and other single-tile objects with no placement template now place (with `WorldGen.PlaceTile`, as ropes do), and a gate's on/off is read from frameX.
+  - The first run caught a missing AND gate in the test rig itself (my mistake) and the trap gap.
+- **Next: W5.** Teach Claude wiring: conventions, gate quirks, worked examples using `trigger` to self-check; stretch goal a 7-segment display.
 
 ## The goal
 
