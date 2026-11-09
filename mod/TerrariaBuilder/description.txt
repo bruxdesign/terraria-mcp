@@ -1,3 +1,13 @@
-Build things in your world by asking Claude. Type /mcp in chat.
+Ask Claude to build things in your world, and watch them appear.
 
-Phase 1: /mcp ping and /mcp status, plus a local command listener on 127.0.0.1 for the Terraria Builder MCP server.
+Type /mcp followed by what you'd like, for example: /mcp build a small stone house to my right
+Type /mcp on its own for a bigger text box, for long, detailed requests.
+
+Claude looks at the land around you, then places blocks, walls, furniture, liquids and even wiring and logic gates. It checks its own work, and tests the machines it builds.
+
+- Undo anything: /mcp undo takes back Claude's last request, and /mcp undo step takes back one build.
+- Your chests, signs and other storage are never touched.
+- /mcp stop stops Claude partway, and /mcp help lists the commands.
+
+Needs Claude Code, signed in to your Claude account. Single-player only. Back up your world before trying it.
+Setup and source: github.com/bruxdesign/terraria-mcp

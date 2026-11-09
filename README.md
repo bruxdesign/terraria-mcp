@@ -1,91 +1,157 @@
 # Terraria MCP
 
-Lets Claude read and build in a Terraria (tModLoader) world: from the Claude desktop app through an MCP server, or from inside the game by typing `/mcp <request>` in chat.
+**Ask Claude to build things in your Terraria world, and watch them appear.**
 
-Single-player only for now.
+Describe what you want, like *"a cosy mushroom-shaped house with a rounded roof"* or *"an underground bunker with rooms for ten NPCs"*. Claude looks at the land around you, plans the build, places the blocks, walls and furniture, and checks its own work. You can ask from inside the game, or from the Claude desktop app while you play.
 
-## How it fits together
+Some things it has built so far:
+- **Houses and castles** with furniture, lighting, sloped and spiked roofs, and rooms that NPCs will actually move into.
+- **A rounded mushroom house** using sloped blocks for the curves.
+- **An underground bunker network** with tunnels, doors, lights and ten NPC rooms.
+- **Working machines:** doors on pressure plates, a two-switch lock built from logic gates, and a 7-segment display that shows the number you set on four switches. Claude wires them up and flips the switches itself to test them.
 
-```
-Claude desktop app ──MCP (stdio)──> mcp-server (Python) ──TCP 127.0.0.1:47821──> TerrariaBuilder mod (in game)
-/mcp in game chat ──> the mod starts Claude Code headless, locked to the Terraria tools ──┘
-```
+Don't like something? **Everything can be undone**, a single build or a whole request. Claude never touches your chests, signs or other things that hold items.
 
-- **`mod/TerrariaBuilder/`**: the tModLoader mod (C#). It listens on `127.0.0.1:47821` for JSON commands and runs them on the game's main thread. It also handles the `/mcp` chat command and the chat bridge.
-- **`mcp-server/`**: the MCP server (Python, FastMCP). It turns Claude's tool calls into commands for the mod. It also holds the test scripts that run against the live game (`smoke_test.py`, `test_phase3.py` … `test_phase7.py`).
-- **`tools/test-listener.ps1`**: a raw TCP check of the mod's listener.
-- **`Terraria Builder Build Plan (revised).md`**: the design and the build log, phase by phase.
+> **Good to know:** this is a personal hobby project, shared as-is. It's single-player only, it runs on Windows, and it needs a Claude account. Back up your world before you try it, just to be safe.
 
-## Tools
+## How you use it
 
-| Tool | What it does |
-|---|---|
-| `get_context` | Gives the player's position, the biome, the time of day and the world's layout. |
-| `read_area` | Reads an area: a summary, or text grids of tiles, walls, liquids, slopes and paint. |
-| `render_area` | Renders an area as a picture in map colours. |
-| `lookup_items` | Finds blocks, walls and furniture by their in-game names, with each item's size and placement needs. |
-| `place_blueprint` | Builds a whole structure from text grids: a tiles layer, a walls layer and an objects (furniture) layer. |
-| `set_tiles` | Places blocks one tile at a time, with slope and paint. |
-| `clear_area` | Clears a rectangle of blocks, walls or liquids. |
-| `place_walls` | Fills a rectangle with background walls. |
-| `paint_area` | Paints the blocks or walls in an area. |
-| `place_furniture` | Places furniture by item name: doors, tables, chairs, torches and more. |
-| `place_liquid` | Fills a basin with water, lava or honey. |
-| `check_housing` | Checks whether a room is valid NPC housing, and why not. |
-| `undo_last` | Undoes the most recent build exactly. |
-| `say` | Posts a message in game chat. |
-
-**Safety rules:**
-- **Undoable:** every build is all-or-nothing and saves an exact undo snapshot.
-- **Hands off your things:** chests, signs, item frames and other storage or display objects are never touched, and neither are the blocks holding them up.
-- **You and the world:** nothing is built inside the player or at the world's edge.
-- **Liquids stay put:** water, lava and honey must be held in by full blocks, so they can't flow anywhere undo couldn't restore.
-
-## In-game chat
+**In the game,** type in chat:
 
 | Command | What it does |
 |---|---|
 | `/mcp <request>` | Asks Claude to build something, for example `/mcp build a small stone house to my right`. |
+| `/mcp` | Opens a bigger text box for long, detailed requests (see below). |
 | `/mcp undo` | Takes back everything from Claude's last request. |
 | `/mcp undo step` | Takes back a single build. |
 | `/mcp stop` | Stops Claude partway through a request. |
 | `/mcp new` | Starts a fresh conversation. |
 | `/mcp status` | Shows what's running. |
 | `/mcp ping` | Checks that the mod answers. |
+| `/mcp help` | Lists these commands. |
 
-`/mcp` runs Claude Code (`claude -p`) with your Claude sign-in. It's locked down: `--tools ""`, `--restricted`, only this MCP server (`--strict-mcp-config`), `dontAsk` permissions, no skills, and an empty working folder. It also checks the tool list at startup and stops the run if anything besides a Terraria tool shows up.
+Claude posts short progress lines in chat while it works, then tells you what it built.
 
-Settings are in **Settings → Mod Configuration → Terraria Builder**: the Claude Code path, the MCP server's Python, the model, the effort (medium by default), the default building style, the step lines and the time limit.
+**The request editor.** Terraria's chat line is short, so `/mcp` on its own opens a larger text box for describing a build in detail.
+- **Writing:** Enter starts a new line, and Ctrl+V pastes.
+- **Sending:** use the **Send** button or Ctrl+Enter.
+- **Earlier requests:** the last 20 are kept. Bring one back with Alt+Up/Down or the Older and Newer buttons, edit it and send it again.
+- **Controllers:** it works with a controller and on the Steam Deck.
+- **Shortcut:** you can bind a key to open it in Settings → Controls.
+
+**From the Claude desktop app,** just ask in a normal chat while the game is running ("build me a lighthouse on the beach"). The app talks to the game through the MCP server in this repo.
+
+## How it works
+
+```
+Claude desktop app ──MCP (stdio)──> mcp-server (Python) ──TCP 127.0.0.1:47821──> TerrariaBuilder mod (in game)
+/mcp in game chat ──> the mod starts Claude Code headless, locked to the Terraria tools ──┘
+```
+
+- **`mod/TerrariaBuilder/`**: the tModLoader mod (C#).
+  - It listens on `127.0.0.1:47821` for JSON commands and runs them on the game's main thread.
+  - It also handles `/mcp`, the request editor and the chat bridge.
+- **`mcp-server/`**: the MCP server (Python, FastMCP). It turns Claude's tool calls into commands for the mod. It also holds:
+  - the test scripts that run against the live game;
+  - the scripts behind the showcase builds: `build_mushroom_house.py`, `build_bunker.py` and `build_7seg.py`.
+- **`tests/EditorTests/`**: unit tests for the request editor's text handling. They don't need the game.
+- **`tools/test-listener.ps1`**: a raw TCP check of the mod's listener.
+- **The plan documents** (`Terraria Builder Build Plan (revised).md`, `In-Game Request Editor Plan.md`, `Wiring Plan.md`): the design and a build log of every step, including what went wrong and how it was fixed.
+
+### The tools Claude gets
+
+| Tool | What it does |
+|---|---|
+| `get_context` | Gives the player's position, the biome, the time of day and the world's layout. |
+| `read_area` | Reads an area: a summary, or text grids of tiles, walls, liquids, slopes, paint and wiring. |
+| `render_area` | Renders an area as a picture in map colours, optionally with the wiring drawn on top. |
+| `lookup_items` | Finds blocks, walls, furniture and wiring parts by their in-game names, with each item's size and placement needs. |
+| `place_blueprint` | Builds a whole structure from text grids: tiles, walls, objects (furniture), wires and actuators. |
+| `set_tiles` | Places blocks one tile at a time, with slope and paint. |
+| `clear_area` | Clears a rectangle of blocks, walls or liquids. |
+| `place_walls` | Fills a rectangle with background walls. |
+| `paint_area` | Paints the blocks or walls in an area. |
+| `place_furniture` | Places furniture by item name: doors, tables, chairs, torches and more. |
+| `place_liquid` | Fills a basin with water, lava or honey. |
+| `set_wires` | Lays or removes red, blue, green and yellow wire, and actuators, along a path. |
+| `wiring_guide` | A short manual on wiring and logic gates, with worked examples tested in the game. |
+| `trigger` | Flips a switch, lever or pressure plate so Claude can test a circuit, and reports what changed. |
+| `check_housing` | Checks whether a room is valid NPC housing, and why not. |
+| `undo_last` | Undoes the most recent build or test exactly. |
+| `say` | Posts a message in game chat. |
+
+### Safety rules
+
+- **Undoable:** every build is all-or-nothing and saves an exact undo snapshot, wiring included.
+- **Hands off your things:** chests, signs, item frames and other storage or display objects are never touched, and neither are the blocks holding them up.
+- **You and the world:** nothing is built inside the player or at the world's edge.
+- **Liquids stay put:** water, lava and honey must be held in by full blocks, so they can't flow anywhere undo couldn't restore.
+- **Careful testing:** `trigger` refuses circuits connected to traps, explosives, statues, teleporters and similar.
+
+**Locked down in game.** `/mcp` runs Claude Code (`claude -p`) with your Claude sign-in, under these limits:
+- **Tools:** no general tools (`--tools ""`, `--restricted`), and only this MCP server (`--strict-mcp-config`).
+- **Permissions:** `dontAsk` permission mode, no skills, and an empty working folder.
+- **Startup check:** it checks the tool list when it starts and stops the run if anything besides a Terraria tool shows up.
+
+**Local only.** The mod's listener only accepts connections from your own PC (127.0.0.1), and it has no password. While the game is running, any program on your computer could send it build commands.
+
+**Settings** are in **Settings → Mod Configuration → Terraria Builder**:
+- the Claude Code path and the MCP server's Python;
+- the model and the effort (medium by default);
+- the default building style;
+- the step lines and the time limit.
 
 ## Setup (Windows)
 
-1. **tModLoader:** install it from Steam (built against 2026.09 / 1.4.4.9), plus the .NET 8 SDK.
-2. **Mod:** tModLoader builds mods from `Documents\My Games\Terraria\tModLoader\ModSources`. Link the mod folder there, so that folder and this repo are one and the same:
+You'll need:
+- **Terraria and tModLoader** on Steam. This project is built against tModLoader 2026.09 (1.4.4.9).
+- **The .NET 8 SDK**, to build the mod.
+- **Python 3.12 or newer**, for the MCP server.
+- **A Claude account:** **Claude Code** for `/mcp` in game, and/or the **Claude desktop app**.
+
+1. **Mod:** tModLoader builds mods from `Documents\My Games\Terraria\tModLoader\ModSources`. Link the mod folder there, so that folder and this repo are one and the same. This command finds your Documents folder wherever Windows keeps it:
    ```powershell
    New-Item -ItemType Junction -Path "$([Environment]::GetFolderPath('MyDocuments'))\My Games\Terraria\tModLoader\ModSources\TerrariaBuilder" -Target "<repo>\mod\TerrariaBuilder"
    ```
-   Then go to Workshop → Develop Mods → **Build + Reload**.
-3. **MCP server:**
+   Then in tModLoader go to Workshop → Develop Mods → **Build + Reload**.
+2. **MCP server:**
    ```powershell
    cd mcp-server
    python -m venv .venv
    .venv\Scripts\pip install -e .
    ```
-4. **Claude desktop app:** add the server to `claude_desktop_config.json`:
+3. **Claude desktop app:** add the server to `claude_desktop_config.json`:
    ```json
    "terraria-builder": {
      "command": "<repo>\\mcp-server\\.venv\\Scripts\\python.exe",
      "args": ["-m", "terraria_builder_mcp.server"]
    }
    ```
-5. **In-game `/mcp`:** install Claude Code and sign in. If your paths differ from the defaults, set them in Mod Configuration.
+4. **In-game `/mcp`:** install Claude Code and sign in. If your paths differ from the defaults, set them in Mod Configuration.
+
+Each `/mcp` request uses your Claude plan's usage, just like a chat would.
 
 ## Tests
 
-With the game running and a world loaded, run from `mcp-server`:
+**With the game running** and a world loaded, run from `mcp-server`:
 
 ```powershell
 .venv\Scripts\python.exe test_phase7.py
 ```
 
-Each test builds near the player, checks the result and undoes what it built.
+Each test builds near the player, checks the result and undoes what it built. The other `test_*.py` files cover:
+- housing and furniture;
+- roofs and ropes;
+- each wiring step.
+
+**The editor's unit tests** don't need the game:
+
+```powershell
+dotnet test tests\EditorTests
+```
+
+## License
+
+MIT: you're free to use, change and share this, as long as the license notice comes along. See [LICENSE](LICENSE).
+
+Terraria is made by Re-Logic, and tModLoader by the tModLoader team. This project is unofficial and not connected to either of them, or to Anthropic.
