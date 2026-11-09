@@ -47,9 +47,22 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - **The guide.** A `wiring_guide` tool (17 MCP tools) holds the wiring manual, so it's read only when needed instead of riding along with every request in the instructions. It covers signals, colour separation, the actuator caveat, stacking gates and how they fire, the blueprint wires layer, and testing with `trigger` then undoing the tests. Its three worked examples (switch → torch, plate → door, AND lock) live as data in `wiring_examples.py`; `mcp-server\test_wiring_w5.py` builds exactly those and checks every listed trigger result: 17/17. The general instructions now say to read the guide before wiring.
   - **The in-game test passed.** You asked in game for "a small room with a door that only opens when two switches are both on, and test it" (118 s, 22 steps). Claude read the guide first, built the room and circuit in one blueprint (it fixed a two-character legend key the builder refused), then tested with `trigger`: one switch → lamp only; both → door opened; one off → door closed. It also added matching switches inside so you can't get locked in, tested those too, undid all four tests, and checked the wiring in a picture.
   - **Noticed, for follow-up:**
-    - **Trees.** `clear_area` cut two small trees; a tree that reaches beyond the cleared area can drop parts outside undo's reach. Trees aren't protected yet.
+    - **Trees.** `clear_area` cut two small trees, and a tree that reaches beyond the cleared area can drop parts outside undo's reach. **Decided Nov 8: that's fine (trees regrow), so trees stay unprotected.**
     - **Report noise.** `trigger`'s report repeats door changes ("door: opened" ×2 plus "OpenDoor appeared" ×3); door grouping could be tidier.
-- **Not done (stretch):** a counting 7-segment display from pixel boxes.
+- **Stretch goal: done (Nov 8), branch `builder/seven-segment`.** A 7-segment digit driven by 4 binary switches (A=8, B=4, C=2, D=1), built by `mcp-server\build_7seg.py` and tested with `trigger`: all 10 digits correct on the first build, the 18 test presses undone.
+  - **Two game facts, proved from the game code first,** changed the design:
+    - The XOR gate means *exactly one* lamp on, not an odd number.
+    - A gate changes at most once per trigger. A second change makes a puff of smoke, flips the gate without pulsing, and leaves it out of step.
+  - **The design.** Gemspark blocks toggle on every pulse, so a segment's blocks compute the XOR of every signal wired to them (up to 4 colours).
+    - Each segment's blocks are wired to the switches it uses directly, plus its own XOR gate (one or two lamps, each lamp toggled by several AND outputs).
+    - The gates: 5 AND gates (C·D, B·D, B·C, A·D, B·C·D) and 7 parity gates. Every gate's lamps are fed from a single depth.
+    - The logic came from a search over XOR-of-AND forms, using digits 10–15 as don't-cares.
+  - **The routing.** There are 16 wire networks in 4 colours.
+    - Segments have gaps at the corners so wires can reach the middle segment.
+    - Colours come from a graph-colouring search: networks sharing a segment or a gate differ.
+    - Each colour is routed on its own, so same-colour networks never touch. The first design made two same-colour networks cross at the display, which is why each segment got its own parity gate.
+  - **The build.** It's one blueprint (74 × 28, 2,859 changes, one undo step), floating in clear air.
+  - **The wiring guide** now states each gate's real meaning, the once-per-trigger rule, parity through multi-colour tiles, and how to place Gemspark blocks already off.
 
 ## The goal
 
