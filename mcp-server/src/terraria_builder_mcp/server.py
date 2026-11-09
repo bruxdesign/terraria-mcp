@@ -10,6 +10,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from pydantic import BaseModel, Field
 
 from .mod_client import call
+from .wiring_examples import examples_text
 
 INSTRUCTIONS = """\
 These tools read and build in the player's Terraria world while the game is running.
@@ -36,9 +37,9 @@ Building:
   outer tile of its LEFT side and bottom-left (◣) on every outer tile of its RIGHT side, so
   each side is one smooth slant; the peak can be a full block or a half block. render_area
   draws slopes in their real shape (at scale 3 and up): check a roof with it after building.
-- Wiring: set_wires (or a blueprint's wires and actuators layers) lays red, blue, green and
-  yellow wire and actuators. Switches, levers, pressure plates, timers, logic gates and lamps
-  are furniture (place_furniture / objects layer). read_area's wires layer shows what's wired.
+- Wiring (doors on switches, lights, traps, logic, timers, sensors): call wiring_guide first;
+  it explains how signals and logic gates behave and has worked examples. Build circuits with a
+  blueprint's wires layer, then test every input with trigger and undo the tests.
 - Ropes and chains (Rope, Chain, Vine Rope, Silk Rope, Web Rope) are climbable: place them like
   blocks (set_tiles, or a blueprint's tiles layer), one tile per segment in a vertical line,
   e.g. to reach a raised or floating build. They can't be sloped.
@@ -269,6 +270,58 @@ def set_wires(wires: list[WireRun] | None = None, actuators: list[ActuatorChange
     if actuators:
         args["actuators"] = [a.model_dump() for a in actuators]
     return call("set_wires", args)
+
+
+WIRING_GUIDE = """\
+How to build and test machines with wire. Everything here has been checked in the game.
+
+SIGNALS
+- Inputs send a pulse down every wire touching them: Switch (1x1, on a wall or next to a block),
+  Lever (2x2), pressure plates (1x1, on a floor; step on them), timers (1/2, 1, 3, 5 Second Timer:
+  once switched on they pulse at that interval until switched off), Logic Sensors (Day, Night,
+  Player Above...: they pulse when their condition turns true or false).
+- A pulse reaches every tile carrying that colour of wire that's joined to the input through
+  touching tiles (up, down, left, right). Different colours are separate circuits and can share
+  tiles freely. Two wires of the SAME colour that touch side by side join into one circuit, so
+  give neighbouring signals different colours (red, blue, green, yellow) or keep a gap between them.
+- Outputs react when a pulse reaches any tile of them: doors open/close, torches, lamps, candles
+  and chandeliers switch on/off, actuated blocks switch solid/non-solid, logic gate lamps toggle.
+  Careful: a wire running over a block with an actuator switches that block too, whatever its
+  colour. Route other wires around actuated blocks.
+
+LOGIC GATES
+- Put the Logic Gate (AND, OR, NAND, NOR, XOR, XNOR) on the floor and stack Logic Gate Lamps
+  directly on top of it, one above another (the lamps need the gate under them, so place the gate
+  first; a blueprint does that for you). Use "Logic Gate Lamp (Off)" unless you want a lamp to
+  start on; avoid the Faulty lamp (it makes the gate fire at random).
+- Each lamp is one input: wire a signal onto that lamp's tile only, and each pulse toggles it.
+- The gate's output is the wire on the gate's own tile: when its result (AND of the lamps, etc.)
+  CHANGES, it sends one pulse down that wire. It doesn't pulse while the result stays the same.
+  Never wire a gate's output back to its own lamps (it loops).
+- An XOR gate with a single lamp pulses on every toggle of that lamp.
+
+BUILDING IT
+- Use place_blueprint with a wires layer (r red, b blue, g green, y yellow; digits for mixes):
+  draw each wire as a path of characters from the input's tile to the output's tile, in the same
+  rows and columns as the objects layer. Doors need a 3-tall gap with a block above and below.
+- Then check: read_area with layers ["wires"] must match what you meant, character for character,
+  and render_area with wires=true shows the routing.
+
+TESTING IT (trigger)
+- trigger(x, y) on each input in turn and compare its "changes" with what the machine should do.
+  Each trigger is an undo step: when you're done testing, call undo_last once per trigger that
+  changed something, so the machine is left in its starting state (or trigger the inputs back).
+- trigger refuses circuits that reach traps, explosives, land mines, cannons, statues,
+  teleporters, pumps, grates or sundials; tell the player to test those in game.
+
+""" + examples_text()
+
+
+@mcp.tool()
+def wiring_guide():
+    """How to build and test machines with wire, logic gates, sensors and actuators, with three
+    worked examples that are known to work. Read it before building any circuit."""
+    return WIRING_GUIDE
 
 
 @mcp.tool()
