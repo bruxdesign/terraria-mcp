@@ -49,7 +49,7 @@ Nov 8, 2026 · @bruxdesign · draft 1
   - **Noticed, for follow-up:**
     - **Trees.** `clear_area` cut two small trees, and a tree that reaches beyond the cleared area can drop parts outside undo's reach. **Decided Nov 8: that's fine (trees regrow), so trees stay unprotected.**
     - **Report noise.** `trigger`'s report repeats door changes ("door: opened" ×2 plus "OpenDoor appeared" ×3); door grouping could be tidier.
-- **Stretch goal: done (Nov 8), branch `builder/seven-segment`.** A 7-segment digit driven by 4 binary switches (A=8, B=4, C=2, D=1), built by `mcp-server\build_7seg.py` and tested with `trigger`: all 10 digits correct on the first build, the 18 test presses undone.
+- **Stretch goal: done (Nov 8), branch `builder/seven-segment`.** A 7-segment digit driven by 4 binary switches (A=8, B=4, C=2, D=1), built by `mcp-server\build_7seg.py` and tested with `trigger`: all 10 digits correct on the first build, the 18 test presses undone. You then flipped the switches in game yourself, and it works.
   - **Two game facts, proved from the game code first,** changed the design:
     - The XOR gate means *exactly one* lamp on, not an odd number.
     - A gate changes at most once per trigger. A second change makes a puff of smoke, flips the gate without pulsing, and leaves it out of step.
