@@ -2,7 +2,7 @@
 
 **Ask Claude to build things in your Terraria world, and watch them appear.**
 
-Describe what you want, like *"a cosy mushroom-shaped house with a rounded roof"* or *"an underground bunker with rooms for ten NPCs"*. Claude looks at the land around you, plans the build, places the blocks, walls and furniture, and checks its own work. You can ask from inside the game, or from the Claude desktop app while you play.
+Describe what you want, like *"a cozy mushroom-shaped house with a rounded roof"* or *"an underground bunker with rooms for ten NPCs"*. Claude looks at the land around you, plans the build, places the blocks, walls and furniture, and checks its own work. You can ask from inside the game, or from the Claude desktop app while you play.
 
 Some things it has built so far:
 - **Houses and castles** with furniture, lighting, sloped and spiked roofs, and rooms that NPCs will actually move into.
