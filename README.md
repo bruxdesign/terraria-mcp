@@ -2,7 +2,7 @@
 
 **Ask Claude to build things in your Terraria world, and watch them appear.**
 
-Describe what you want, like *"a cosy mushroom-shaped house with a rounded roof"* or *"an underground bunker with rooms for ten NPCs"*. Claude looks at the land around you, plans the build, places the blocks, walls and furniture, and checks its own work. You can ask from inside the game, or from the Claude desktop app while you play.
+Describe what you want, like *"a cosy mushroom-shaped house with a rounded roof"* or *"an underground bunker with rooms for ten NPCs"*. Claude looks at the land around you, plans the build, places the blocks, walls and furniture, and checks its own work. You can ask from inside the game, or from an AI app on your PC while you play (see [Two ways to play](#two-ways-to-play)).
 
 Some things it has built so far:
 - **Houses and castles** with furniture, lighting, sloped and spiked roofs, and rooms that NPCs will actually move into.
@@ -12,11 +12,21 @@ Some things it has built so far:
 
 Don't like something? **Everything can be undone**, a single build or a whole request. Claude never touches your chests, signs or other things that hold items.
 
-> **Good to know:** this is a personal hobby project, shared as-is. It's single-player only, it runs on Windows, and it needs a Claude account. Back up your world before you try it, just to be safe.
+> **Good to know:** this is a personal hobby project, shared as-is. It's single-player only and runs on Windows. The in-game chat needs a Claude account; the MCP server works with other AI apps too. Back up your world before you try it, just to be safe.
+
+## Two ways to play
+
+**1. Type in the game (needs Claude).**
+Use `/mcp` in Terraria's chat, or the bigger request editor, and Claude builds while you watch. This needs **Claude Code** on your PC, signed in to a Claude account. The mod starts Claude Code for you, locked down so it can only use the Terraria tools.
+
+**2. Ask from an AI app on your PC (works with other AIs too).**
+The MCP server in this repo works with any app that supports MCP. That includes the Claude desktop app, and should include others such as Cursor, VS Code with GitHub Copilot, and Gemini CLI. Keep the game running, connect the app to the server, and ask for builds in the app's chat.
+
+> **Not sure which?** If you have a Claude account, the in-game chat is the most fun, since you never leave the game. If you use a different AI, choose option 2. It has only been tested with Claude so far. Other strong models should work, but smaller local models may struggle with anything bigger than a simple room.
 
 ## How you use it
 
-**In the game,** type in chat:
+**In the game (Claude only),** type in chat:
 
 | Command | What it does |
 |---|---|
@@ -39,7 +49,7 @@ Claude posts short progress lines in chat while it works, then tells you what it
 - **Controllers:** it works with a controller and on the Steam Deck.
 - **Shortcut:** you can bind a key to open it in Settings → Controls.
 
-**From the Claude desktop app,** just ask in a normal chat while the game is running ("build me a lighthouse on the beach"). The app talks to the game through the MCP server in this repo.
+**From an AI app** such as the Claude desktop app, just ask in a normal chat while the game is running ("build me a lighthouse on the beach"). The app talks to the game through the MCP server in this repo.
 
 ## How it works
 
@@ -107,7 +117,7 @@ You'll need:
 - **Terraria and tModLoader** on Steam. This project is built against tModLoader 2026.09 (1.4.4.9).
 - **The .NET 8 SDK**, to build the mod.
 - **Python 3.12 or newer**, for the MCP server.
-- **A Claude account:** **Claude Code** for `/mcp` in game, and/or the **Claude desktop app**.
+- **An AI to build with:** **Claude Code** with a Claude account for `/mcp` in game, and/or an app that supports MCP (the Claude desktop app or another).
 
 1. **Mod:** tModLoader builds mods from `Documents\My Games\Terraria\tModLoader\ModSources`. Link the mod folder there, so that folder and this repo are one and the same. This command finds your Documents folder wherever Windows keeps it:
    ```powershell
@@ -120,14 +130,15 @@ You'll need:
    python -m venv .venv
    .venv\Scripts\pip install -e .
    ```
-3. **Claude desktop app:** add the server to `claude_desktop_config.json`:
+3. **AI app (option 2):** add the server to your app's MCP settings. For the Claude desktop app, that's `claude_desktop_config.json`:
    ```json
    "terraria-builder": {
      "command": "<repo>\\mcp-server\\.venv\\Scripts\\python.exe",
      "args": ["-m", "terraria_builder_mcp.server"]
    }
    ```
-4. **In-game `/mcp`:** install Claude Code and sign in. If your paths differ from the defaults, set them in Mod Configuration.
+   Other apps take the same command and arguments as a local (stdio) MCP server; see your app's MCP instructions.
+4. **In-game `/mcp` (option 1, Claude only):** install Claude Code and sign in. If your paths differ from the defaults, set them in Mod Configuration. If you're only using another AI app, skip this step.
 
 Each `/mcp` request uses your Claude plan's usage, just like a chat would.
 
