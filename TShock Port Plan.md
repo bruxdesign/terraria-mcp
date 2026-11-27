@@ -1,0 +1,120 @@
+# TShock Port Plan
+
+Nov 26, 2026 · @bruxdesign · draft 1
+
+## Progress
+
+- **T0: done (Nov 26), branch `tshock/port`.**
+  - The current version is tagged `v1-tmodloader` as a restore point. The tag is only local for now; it isn't pushed to GitHub.
+  - The port lives on its own branch, checked out in its own folder (`terraria-builder-tshock`, next to the main `terraria-builder` folder, as a git worktree). `main` and the working tModLoader mod don't change while the port is built.
+  - Nothing else has been built yet.
+
+## The goal
+
+Let friends on PlayStation and Xbox use the builder in a world hosted on your PC. Terraria 1.4.6 (Nov 24, 2026) added crossplay, but only for vanilla Terraria: consoles can't run tModLoader or join a tModLoader world. So the game side of the builder moves into a **TShock plugin**. TShock runs a vanilla dedicated server with plugins, so players with the normal game can join, and the plugin makes the edits on the server, which sends them to everyone.
+
+Console players would ask with `/mcp` in chat. Claude Code and the MCP server still run on the PC that hosts the server.
+
+**Not possible:**
+- **Switch players** can't join privately hosted dedicated servers at all (Nintendo's restriction), so they can't join this world.
+- **The request editor** can't come along. A server plugin can't add on-screen UI to players' games, so everyone uses plain chat.
+
+**The tModLoader mod stays.** It keeps working for single player, with the request editor, and gets the shared fixes from this work.
+
+## What we found in the code
+
+- **Most of the building logic is the game's own code,** which a TShock server has too: `WorldGen` placement, `TileObjectData` furniture rules, `Wiring.HitSwitch`, housing checks, item names through `Lang` and `ContentSamples`.
+- **But the code reads and writes tiles through tModLoader's tile API** (`t.HasTile`, `t.TileType`, `t.Slope`, `t.RedWire`, `t.Get<TileWallWireStateData>()`...): about 170 uses in 12 files, most of them in `EditEngine.cs`, `AreaReader.cs`, `Trigger.cs` and `Snapshot.cs`. A TShock server uses vanilla's older tile API (`active()`, `type`, `slope()`, `wire()`...). This is the main reason the port is more than moving files.
+- **The code assumes one local player** in 7 places outside the request editor (`Main.LocalPlayer` in `ContextCommand`, `EditEngine` ×2, `Trigger`, `AreaReader`, `AreaRenderer`, and `CommandRouter`'s `status` reply).
+- **It never sends edits over the network.** In single player there's nobody to send them to.
+- **It refuses to run on a server on purpose:** `ListenerSystem` skips dedicated servers, and `Trigger` refuses outside single player.
+- **Chat and settings are tModLoader-only:** `Main.NewText` for messages, `ModCommand` for `/mcp`, `ModConfig` for the Claude settings.
+- **Carries over as it is:** the TCP listener and JSON commands, blueprint parsing, protection rules, furniture rules, wire characters, and the Claude Code launch with its lockdown flags (`--strict-mcp-config`, `--allowedTools mcp__terraria__*`, `--permission-mode dontAsk`).
+- **The Python MCP server** barely changes: it already talks to `127.0.0.1:47821` and doesn't care what's on the other end.
+
+## How the code is shared
+
+- The plugin gets a new folder, `plugin-tshock/`, next to `mod/`.
+- Shared files stay where they are in `mod/TerrariaBuilder/` and are **linked** into the plugin's project instead of copied, so a fix lands in both versions.
+- Where the two APIs differ, a small shared layer hides it:
+  - **Tile access:** one set of helpers (has a block, block type, slope, wires...) with a tModLoader version and a TShock version, picked at build time.
+  - **Snapshots** get two versions, since they copy whole tiles.
+  - **The builder player:** commands get the player they build around (position and body), instead of reading `Main.LocalPlayer`.
+  - **Chat out:** one `Post(text, colour, to)` call.
+- **Every change to a shared file is checked against the tModLoader mod** with the existing test scripts before it merges, so the working version never breaks.
+
+## Build steps
+
+Each step ends with something to try, like the other plans. Steps T1 to T6 can be built and tested now on TShock 6.2.1 (Terraria 1.4.5.8) with PC players. Only T7 needs TShock's 1.4.6 release.
+
+**T1. Share the building code (tModLoader side first).**
+- Add the tile access layer and the builder-player parameter, and switch the 12 files over to them.
+- No new features: the mod should behave exactly as before.
+
+Test: in tModLoader, the whole existing suite passes against the game (`smoke_test.py`, `test_phase3/4/5/7.py`, `test_roofs_ropes.py`, `test_wiring_w1/w3/w4/w5.py`), and `build_7seg.py` still builds a working digit.
+
+**T2. Plugin skeleton.**
+- `plugin-tshock/` project: a .NET 9 TShock plugin.
+- On start it opens the same listener on `127.0.0.1:47821` (this PC only, as now).
+- It runs commands on the game thread through TShock's update hook, the equivalent of `MainThread`.
+- It clears undo history when the server shuts down or the world changes, and logs to TShock's log.
+
+Test: a TShock server with a copy of the test world; `smoke_test.py` gets `ping`, `status` and `get_context` answers.
+
+**T3. Reading the world.**
+- `get_context` takes a `player` name. With no name it uses whoever made the current `/mcp` request, or the only player online; if several are online it says so and lists them.
+- `read_area`, `lookup_items` and `check_housing` work on the server.
+- `render_area`: check whether map colours work on a dedicated server. If they don't, add a colour table of our own.
+- The MCP server's tool descriptions mention the `player` argument.
+
+Test: from the Claude desktop app, "describe the area around <player>" while two PC players are connected.
+
+**T4. Builds everyone sees.**
+- After every build and every undo, send the changed area to all connected players, in pieces small enough for the game's network messages. Builds can be up to 200 × 150.
+- Also send liquids and tile entities (logic sensors).
+- The safety check keeps clear of every player's body, not just one.
+
+Test: `test_phase3/4/5.py` and `test_roofs_ropes.py` pass on the server. A second PC player watches the builds appear and disappear on undo, and a player who joins afterwards sees the finished build.
+
+**T5. Wiring and `trigger` on the server.**
+- Lift `Trigger`'s single-player refusal and check that the switched doors, lamps and blocks reach every player.
+- `trigger` refuses an actuated block that would turn solid inside *any* player, not just one.
+
+Test: `test_wiring_w1/w3/w4/w5.py` and `build_7seg.py` on the server; a second player flips the 7-segment switches and sees the right digits.
+
+**T6. `/mcp` in chat.**
+- A TShock `/mcp` command with every subcommand the mod has (`undo`, `undo step`, `stop`, `new`, `status`, `ping`, `help`). Plain `/mcp` shows help instead of opening the editor.
+- A TShock permission (`terrariabuilder.use`) decides who may use it, so strangers can't spend your Claude usage.
+- Whoever sends a request becomes the builder player for it. Progress lines go to them, and the finished summary goes to everyone.
+- One request at a time; others get "Claude is busy with <name>'s request".
+- Claude settings move from `ModConfig` to a JSON file in TShock's folder.
+
+Test: a PC player types `/mcp build a small stone house to my right` and gets the house, progress lines and an undo.
+
+**T7. Crossplay (waits for TShock's 1.4.6 release).**
+- Move to the TShock release for Terraria 1.4.6 and fix whatever changed.
+- Have a PlayStation or Xbox player join on your wifi and type an `/mcp` request.
+
+Test: a console player asks for a house, sees it built, and undoes it.
+
+**T8. Docs.**
+- The README gets a third way to play (a server for friends, including consoles), with TShock setup steps and the Switch limit.
+- The tModLoader mod stays documented as the single-player version.
+
+## Risks
+
+- **TShock's 1.4.6 release has no date.** An open pull request adds 1.4.6 support, and it also brings in new networking code that console connections may depend on. Until it ships, consoles can't join a TShock server.
+- **Testing on 1.4.5.8 needs an older PC Terraria.** Steam now serves 1.4.6. Steam often keeps older versions under Betas in the game's properties; not checked yet.
+- **T1 changes the working mod.** It's the biggest change to existing code. The tag, the branch and the full test suite before merging are the safety net.
+- **Undo can wipe other players' work.** Undo restores the whole area it saved. If someone builds or mines in that area after a Claude build, undoing puts their tiles back too. In single player that was only ever you; on a server it's anyone. See the decision below.
+- **Big builds over the network.** 60,000 tile changes per request is a lot to send at once; large builds may need to be spread over a few frames or sent as whole map sections.
+- **Console chat.** Console players type with a controller and an on-screen keyboard; long build requests will be tiring, and it's not yet confirmed how slash commands behave in console chat.
+- **Console online subscriptions.** Over the internet, PlayStation and Xbox players need an online subscription to join a PC server. On local wifi it's not clear whether a dedicated server counts as local play.
+- **Nobody with tModLoader can join.** PC players use plain Terraria (Steam) for the server; the tModLoader version is single player only.
+
+## Decisions for you
+
+- **Who can use `/mcp`:** only you, or everyone you add to a TShock group? I'd start with only you plus a "builders" group you add friends to.
+- **Conversations:** one shared Claude conversation for the whole server, or one per player? I'd do one per player, so "make it taller" means that player's last build.
+- **Undo over other players' changes:** refuse when tiles in the area changed since the build, or undo anyway with a warning? I'd refuse and say what changed.
+- **When to start:** build T1 to T6 now on 1.4.5.8, or wait for TShock 1.4.6? I'd start now, since only T7 needs the new version.
