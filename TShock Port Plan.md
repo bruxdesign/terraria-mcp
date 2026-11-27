@@ -53,7 +53,21 @@ Nov 26, 2026 · @bruxdesign · draft 1
   Notes for testing:
   - **Setup outside the repo,** in a `tshock-server` folder next to the repo folders (the plugin's project expects it there): TShock 6.2.1 in `server\`; the .NET 9 SDK (9.0.321) installed privately in `dotnet\` (the system-wide .NET is untouched); the test world copy in `worlds\testworld.wld`.
   - **Build:** run the private `dotnet.exe build` in `plugin-tshock\` with `DOTNET_ROOT` set to that folder, then copy `bin\Debug\net9.0\TerrariaBuilder.TShock.dll` into the server's `ServerPlugins\`.
-  - **Run:** `TShock.Server.exe -world <wld> -ip 127.0.0.1 -port 7777` with `DOTNET_ROOT` and `TERRARIA_BUILDER_PORT` set. `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
+  - **Run:** `TShock.Server.exe -world <wld> -ip 127.0.0.1 -port 7777` with `DOTNET_ROOT` and `TERRARIA_BUILDER_PORT` set.
+- **Safe undo on a server: done (Nov 26), branch `tshock/port`.** This settles the "undo over other players' changes" decision: undo is refused. `mcp-server\test_tshock_undo.py` passes 12/12 against the empty test server:
+  - undo works when nobody touched the area
+  - it's refused when a player mined one of Claude's blocks, or built beside the build inside the area undo restores, and the refusal names up to 3 tiles and counts the rest
+  - it's allowed again once the area matches the build
+  - grass spreading onto Claude's dirt and a plant growing on it don't block it
+
+  How it works (`Building/ChangeCheck.cs`):
+  - When a build joins the undo history, the server records a fingerprint of every tile in its area (4 bytes a tile). Undo compares the area against it first, after the existing chest and sign checks.
+  - The fingerprint covers what people change: blocks with their shape and paint, walls with their paint, wires and actuators. It leaves out what the world changes by itself, or what's only state: liquids, frames, actuated (switched-off) blocks, grass spreading over dirt and mud, plants, vines, trees and saplings, doors, tall gates and trapdoors opening and closing.
+  - **Single player is unchanged:** the mod records nothing and never refuses for this.
+  - `/mcp undo` stops at the first refused step and says why, as it already did for chest and sign refusals.
+  - **Test helper:** with `TERRARIA_BUILDER_TEST=1`, the plugin has a `test_player_edit` listener command that changes a tile like another player would (no undo step, no checks). Without the variable it doesn't exist.
+
+  **Not yet checked:** doors and gates opening or closing (no way to switch one without a player yet). `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
 
 ## The goal
 

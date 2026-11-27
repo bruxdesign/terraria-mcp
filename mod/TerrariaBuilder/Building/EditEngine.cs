@@ -502,6 +502,14 @@ namespace TerrariaBuilder.Building
 					return CommandResult.Fail($"the {kv.Value} at ({(int)(kv.Key >> 32)}, {(int)kv.Key}) was removed after that build; undoing would bring back a broken copy. Undo isn't safe here.");
 			}
 
+			// On a server: someone else built or mined here since, and undo would wipe that out.
+			List<(int X, int Y)> changed = s.ChangedSinceBuild(3, out int changedCount);
+			if (changedCount > 0) {
+				string examples = string.Join("; ", changed.ConvertAll(p => ChangeCheck.Describe(p.X, p.Y)));
+				return CommandResult.Fail($"{changedCount} tile{(changedCount == 1 ? " was" : "s were")} changed in that build's area since it was built " +
+					$"({examples}{(changedCount > changed.Count ? "; ..." : "")}). Someone else may have built or mined there, and undoing would wipe their changes out too, so undo is refused.");
+			}
+
 			// Only a problem where a solid block would appear in open space the player is in;
 			// a block that's there now and was there before doesn't move.
 			TileRect body = TileRect.OfBuilder();

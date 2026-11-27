@@ -191,13 +191,35 @@ namespace TerrariaBuilder.Compat
 		}
 	}
 
-	// Listener commands only this host has: none yet.
+	// Listener commands only this host has.
 	internal static class HostCommands
 	{
+		// Test helpers exist only when the server starts with TERRARIA_BUILDER_TEST=1.
+		private static readonly bool Testing = Environment.GetEnvironmentVariable("TERRARIA_BUILDER_TEST") == "1";
+
 		public static bool TryHandle(string cmd, Bridge.Args args, out Bridge.CommandResult result)
 		{
 			result = default;
+			if (Testing && cmd == "test_player_edit") {
+				result = Bridge.CommandRouter.OnMain(() => PlayerEdit(args));
+				return true;
+			}
 			return false;
+		}
+
+		// Changes one tile the way another player would: no undo step, no safety checks.
+		// {"x", "y", "block": tile type or -1 to remove}
+		private static Bridge.CommandResult PlayerEdit(Bridge.Args args)
+		{
+			int x = args.Int("x"), y = args.Int("y"), block = args.Int("block", -1, Terraria.ID.TileID.Count - 1);
+			if (args.Failed)
+				return Bridge.CommandResult.Fail(args.Error);
+			if (block < 0)
+				WorldGen.KillTile(x, y, noItem: true);
+			else
+				WorldGen.PlaceTile(x, y, block, mute: true, forced: true);
+			WorldGen.SquareTileFrame(x, y);
+			return Bridge.CommandResult.Success("ok");
 		}
 	}
 }

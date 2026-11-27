@@ -20,6 +20,7 @@ namespace TerrariaBuilder.Building
 
 		private readonly TileCopy[] _tiles;
 		private readonly bool[] _solid;
+		private int[] _afterBuild;   // fingerprints right after the build (servers only; see ChangeCheck)
 		public readonly Dictionary<long, string> ProtectedAtTime;
 
 		private Snapshot(TileRect area, string label)
@@ -49,6 +50,23 @@ namespace TerrariaBuilder.Building
 		}
 
 		public bool WasSolidAt(int x, int y) => Area.Contains(x, y) && _solid[Index(x, y)];
+
+		// Called once the build is done, when it joins the undo history.
+		public void RecordAfterBuild()
+		{
+			if (ChangeCheck.Enabled)
+				_afterBuild = ChangeCheck.Record(Area);
+		}
+
+		// Tiles changed since the build, up to `max` of them; empty where nothing was recorded.
+		public List<(int X, int Y)> ChangedSinceBuild(int max, out int total)
+		{
+			if (_afterBuild == null) {
+				total = 0;
+				return new List<(int, int)>();
+			}
+			return ChangeCheck.Differences(Area, _afterBuild, max, out total);
+		}
 
 		public void Restore()
 		{
@@ -150,6 +168,7 @@ namespace TerrariaBuilder.Building
 		{
 			s.Id = _nextId++;
 			s.Group = CurrentGroup;
+			s.RecordAfterBuild();
 			Stack.AddLast(s);
 			_cells += s.Cells;
 			if (s.Group != 0)
