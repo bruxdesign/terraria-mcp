@@ -13,7 +13,9 @@ using System;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
+using Terraria.Map;
 using Terraria.ModLoader;
+using Terraria.ObjectData;
 
 namespace TerrariaBuilder.Compat
 {
@@ -21,6 +23,44 @@ namespace TerrariaBuilder.Compat
 	{
 		// tModLoader's Tile is a handle: changing its properties changes the world.
 		public static GameTile At(int x, int y) => Main.tile[x, y];
+
+		// The furniture placement rules for the object this tile belongs to, or null.
+		public static TileObjectData ObjectData(GameTile t) => TileObjectData.GetTileData(t);
+
+		// The tile's colour on the world map.
+		public static Color MapColor(int x, int y)
+		{
+			MapTile mapTile = MapHelper.CreateMapTile(x, y, 255);
+			return MapHelper.GetMapTileXnaColor(ref mapTile);
+		}
+	}
+
+	// Items lying in the world (slots 0 to Main.maxItems - 1).
+	internal static class DroppedItems
+	{
+		public static bool IsActive(int i) => Main.item[i].active;
+
+		public static Rectangle Hitbox(int i) => Main.item[i].Hitbox;
+
+		public static void Remove(int i)
+		{
+			Item item = Main.item[i];
+			item.TurnToAir();
+			item.active = false;
+		}
+	}
+
+	// What makes a room a home, as the game judges it.
+	internal static class Housing
+	{
+		public static bool GameFindsNeeds() => WorldGen.RoomNeeds(NPCID.Guide);
+
+		public static bool CountsAsDoor(int type) => In(TileID.Sets.RoomNeeds.CountsAsDoor, type);
+		public static bool CountsAsTable(int type) => In(TileID.Sets.RoomNeeds.CountsAsTable, type);
+		public static bool CountsAsChair(int type) => In(TileID.Sets.RoomNeeds.CountsAsChair, type);
+		public static bool CountsAsLight(int type) => In(TileID.Sets.RoomNeeds.CountsAsTorch, type);
+
+		private static bool In(int[] set, int type) => Array.IndexOf(set, type) >= 0;
 	}
 
 	// An exact copy of one tile (block, wall, liquid, paint, slope, wires, frames, coatings),
@@ -61,6 +101,12 @@ namespace TerrariaBuilder.Compat
 	{
 		public static bool IsSinglePlayer => Main.netMode == NetmodeID.SinglePlayer;
 
+		// A world is loaded and playable (not the main menu).
+		public static bool InWorld => !Main.gameMenu;
+
+		public const string NotInWorldMessage = "not in a world: load a world in tModLoader first";
+		public const string NoPlayerMessage = "no player in the world";
+
 		public static string Version => ModContent.GetInstance<TerrariaBuilder>().Version.ToString();
 
 		// How many block, wall and item types exist, including other mods' ones.
@@ -83,8 +129,18 @@ namespace TerrariaBuilder.Compat
 
 		public static void LogInfo(string message) => Log.Info(message);
 
+		public static void LogWarn(string message, Exception e = null) => Log.Warn(message, e);
+
 		public static void LogError(string message, Exception e) => Log.Error(message, e);
 
 		private static log4net.ILog Log => ModContent.GetInstance<TerrariaBuilder>().Logger;
+	}
+
+	// Listener commands only this host has: here, the request editor's test commands.
+	internal static class HostCommands
+	{
+		// False if this host has no such command.
+		public static bool TryHandle(string cmd, Bridge.Args args, out Bridge.CommandResult result) =>
+			UI.EditorCommands.TryHandle(cmd, args, out result);
 	}
 }

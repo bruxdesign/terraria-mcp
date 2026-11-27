@@ -118,7 +118,7 @@ namespace TerrariaBuilder.Building
 				return CommandResult.Fail($"unknown liquid \"{name}\": use water, lava or honey");
 
 			return CommandRouter.OnMain(() => {
-				if (Main.gameMenu)
+				if (!Host.InWorld)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				if (!WorldGen.InWorld(x, y, 1) || !WorldGen.InWorld(x + width - 1, y + height - 1, 1))
 					return CommandResult.Fail("that rectangle is outside the world");

@@ -12,10 +12,12 @@ namespace TerrariaBuilder.World
 	{
 		public static CommandResult Run()
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return CommandResult.Fail(WorldQuery.NotInWorld);
 
 			Player p = Players.Builder;
+			if (p == null)
+				return CommandResult.Fail(Host.NoPlayerMessage);
 			TileRect body = TileRect.OfPlayer(p);
 			int centerX = (int)(p.Center.X / 16f);
 

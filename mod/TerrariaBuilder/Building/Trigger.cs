@@ -75,7 +75,7 @@ namespace TerrariaBuilder.Building
 		private static State Begin(int x, int y, out string why)
 		{
 			why = null;
-			if (Main.gameMenu) {
+			if (!Host.InWorld) {
 				why = WorldQuery.NotInWorld;
 				return null;
 			}
@@ -104,7 +104,7 @@ namespace TerrariaBuilder.Building
 				return null;
 
 			// Refusals.
-			TileRect body = TileRect.OfPlayer(Players.Builder);
+			TileRect body = TileRect.OfBuilder();
 			int minX = x, minY = y, maxX = x, maxY = y;
 			foreach (long k in reached) {
 				int i = (int)(k >> 32), j = (int)k;
@@ -198,7 +198,7 @@ namespace TerrariaBuilder.Building
 
 		private static (int X, int Y, int W, int H) Footprint(int x, int y, GameTile t)
 		{
-			TileObjectData data = TileObjectData.GetTileData(t);
+			TileObjectData data = Tiles.ObjectData(t);
 			int w = data?.Width ?? 1, h = data?.Height ?? 1;
 			int col = w > 1 ? t.TileFrameX / 18 % w : 0;
 			int row = h > 1 ? t.TileFrameY / 18 % h : 0;

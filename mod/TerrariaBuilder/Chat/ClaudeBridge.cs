@@ -553,7 +553,7 @@ namespace TerrariaBuilder.Chat
 				return;
 			Interlocked.Exchange(ref _lastPostTicks, DateTime.UtcNow.Ticks);
 			Host.RunOnMainThread(() => {
-				if (!_unloading && !Main.gameMenu)
+				if (!_unloading && Host.InWorld)
 					Host.Post(text, color);
 			});
 		}

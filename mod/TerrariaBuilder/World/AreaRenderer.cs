@@ -72,7 +72,7 @@ namespace TerrariaBuilder.World
 		// Main thread: read the map colour of every tile.
 		private static Capture Grab(int x, int y, int width, int height, bool wires)
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return new Capture { Error = WorldQuery.NotInWorld };
 			if (!TileRect.TryClipToWorld(x, y, width, height, out TileRect area))
 				return new Capture { Error = "that area is entirely outside the world" };
@@ -98,7 +98,7 @@ namespace TerrariaBuilder.World
 				}
 			}
 
-			TileRect body = TileRect.OfPlayer(Players.Builder);
+			TileRect body = TileRect.OfBuilder();
 			return new Capture {
 				Area = area,
 				Colors = colors,
@@ -110,11 +110,7 @@ namespace TerrariaBuilder.World
 			};
 		}
 
-		private static Color MapColor(int i, int j)
-		{
-			MapTile mapTile = MapHelper.CreateMapTile(i, j, 255);
-			return MapHelper.GetMapTileXnaColor(ref mapTile);
-		}
+		private static Color MapColor(int i, int j) => Tiles.MapColor(i, j);
 
 		// What shows through the cut-away part of a sloped or half block: the nearest neighbour that
 		// isn't a solid block (above first, as for a roof against the sky), else a darker shade.

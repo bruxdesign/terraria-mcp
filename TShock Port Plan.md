@@ -29,6 +29,27 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - **To test in game,** point the `ModSources\TerrariaBuilder` junction at this folder's `mod\TerrariaBuilder` and Build + Reload, then point it back afterwards. The installed `.tmod` stays this branch's build until the next Build + Reload from `main`.
   - **Run phase 3 with an empty undo history.** Its last check expects "nothing to undo", and phase 4, phase 5 and W3 leave builds standing. Also don't stand next to a sign: the builder reports each tile only once, so the sign hides the "inside the player" message.
   - **Set `PYTHONIOENCODING=utf-8`** when sending test output to a file, or printing `◢` crashes phase 4 and the roofs test partway.
+- **T2: done (Nov 26), branch `tshock/port`.** The plugin builds and runs on TShock 6.2.1 (Terraria 1.4.5.8) with a copy of the clean test world. Tested from Python against the empty server (no player can join yet, see below):
+  - `ping` and `status` answer (`in_world: true`, world `testworld`); `get_context` says "no player is on the server"
+  - `read_area` (summary and grid), `lookup_items` and `render_area` work; the server's picture shows sky, grass, trees and dirt
+  - a row of 5 Gray Bricks built with `set_tiles` reads back, and `undo_last` restores the area exactly
+
+  What's in it:
+  - **`plugin-tshock/`:** `TerrariaBuilder.TShock.csproj` (.NET 9) links the mod's `Bridge/`, `Building/` and `World/` files and `ChatColors.cs`. `TerrariaBuilderPlugin.cs` starts the listener and runs the main-thread queue. `Compat/TShock.cs` is the twin of the mod's `Compat/TModLoader.cs`; its `GameTile` wraps vanilla's `ITile` in tModLoader's property names, and it supplies `SlopeType`, which vanilla lacks.
+  - **The listener port** comes from `TERRARIA_BUILDER_PORT` (the same variable the MCP server reads), default 47821. That lets the server run next to the tModLoader game: the tests used 47822.
+  - **The main-thread queue runs from `Main.OnTickForThirdPartySoftwareOnly`,** not TShock's `GameUpdate`. The server skips its update while nobody is connected, so `GameUpdate` never fired and every command timed out. That vanilla hook runs every tick either way.
+  - **`render_area` builds the map colour tables itself** (`MapHelper.Initialize()`, once), because only the game client normally does. That settles the T3 colour-table risk.
+  - **Vanilla 1.4.5 differs from tModLoader's 1.4.4 in three more places,** now behind Compat helpers on both sides: dropped items are `WorldItem` (removed with `TurnToAirAndSync`, which also tells players), map colours take the tile's position, and housing's `RoomNeeds` takes no NPC with the furniture lists stored as flags.
+  - **Shared-file changes:** `Host.InWorld` replaces `Main.gameMenu` (a server has no menu). With no player, the body checks use an empty rectangle and `get_context` says so. The listener logs through `Host`. The request editor's test commands moved from `CommandRouter` to `UI/EditorCommands.cs` (tModLoader only), reached through `HostCommands`. `Tiles.ObjectData`, `Tiles.MapColor`, `DroppedItems` and `Housing` were added to Compat.
+
+  **Not yet checked:**
+  - **The tModLoader suite hasn't been rerun since these shared changes.** They're meant to change nothing in the mod, and the mod compiles, but run the full suite in tModLoader before merging.
+  - **No player has joined the server.** Steam's Terraria is 1.4.6 now and can't join a 1.4.5.8 server, so T3 onwards needs either an older PC client or TShock's 1.4.6 release.
+
+  Notes for testing:
+  - **Setup outside the repo,** in a `tshock-server` folder next to the repo folders (the plugin's project expects it there): TShock 6.2.1 in `server\`; the .NET 9 SDK (9.0.321) installed privately in `dotnet\` (the system-wide .NET is untouched); the test world copy in `worlds\testworld.wld`.
+  - **Build:** run the private `dotnet.exe build` in `plugin-tshock\` with `DOTNET_ROOT` set to that folder, then copy `bin\Debug\net9.0\TerrariaBuilder.TShock.dll` into the server's `ServerPlugins\`.
+  - **Run:** `TShock.Server.exe -world <wld> -ip 127.0.0.1 -port 7777` with `DOTNET_ROOT` and `TERRARIA_BUILDER_PORT` set. `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
 
 ## The goal
 

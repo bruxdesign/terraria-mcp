@@ -99,7 +99,7 @@ namespace TerrariaBuilder.Building
 		{
 			_wasActive = new bool[Main.maxItems];
 			for (int i = 0; i < Main.maxItems; i++)
-				_wasActive[i] = Main.item[i].active;
+				_wasActive[i] = DroppedItems.IsActive(i);
 		}
 
 		public static ItemSweep Begin() => new();
@@ -110,10 +110,8 @@ namespace TerrariaBuilder.Building
 			var bounds = new Rectangle((area.Left - pad) * 16, (area.Top - pad) * 16, (area.Width + 2 * pad) * 16, (area.Height + 2 * pad) * 16);
 			int removed = 0;
 			for (int i = 0; i < Main.maxItems; i++) {
-				Item item = Main.item[i];
-				if (item.active && !_wasActive[i] && item.Hitbox.Intersects(bounds)) {
-					item.TurnToAir();
-					item.active = false;
+				if (DroppedItems.IsActive(i) && !_wasActive[i] && DroppedItems.Hitbox(i).Intersects(bounds)) {
+					DroppedItems.Remove(i);
 					removed++;
 				}
 			}

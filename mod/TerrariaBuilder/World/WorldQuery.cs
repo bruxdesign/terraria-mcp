@@ -54,11 +54,18 @@ namespace TerrariaBuilder.World
 			(int)(p.position.Y / 16f),
 			(int)((p.position.X + p.width - 1) / 16f),
 			(int)((p.position.Y + p.height - 1) / 16f));
+
+		// The body of the player the current request builds around, or an empty rectangle far
+		// outside the world when nobody is there (a server with no players), so every
+		// "inside the player" check is simply false.
+		public static TileRect OfBuilder() => Players.Builder is Player p ? OfPlayer(p) : Nowhere;
+
+		public static readonly TileRect Nowhere = new(-1000, -1000, -1001, -1001);
 	}
 
 	internal static class WorldQuery
 	{
-		public const string NotInWorld = "not in a world: load a world in tModLoader first";
+		public static string NotInWorld => Host.NotInWorldMessage;
 
 		public const string CoordinatesNote =
 			"Tile coordinates. x grows to the right; y grows DOWNWARD, so a smaller y is higher up. One tile is 16 pixels.";

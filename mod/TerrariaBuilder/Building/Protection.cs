@@ -64,7 +64,7 @@ namespace TerrariaBuilder.Building
 				if (origin.X < area.Left - 8 || origin.X > area.Right || origin.Y < area.Top - 8 || origin.Y > area.Bottom)
 					continue;
 				GameTile t = Tiles.At(origin.X, origin.Y);
-				TileObjectData data = t.HasTile ? TileObjectData.GetTileData(t) : null;
+				TileObjectData data = t.HasTile ? Tiles.ObjectData(t) : null;
 				int w = data?.Width ?? 1, h = data?.Height ?? 1;
 				for (int dy = 0; dy < h; dy++) {
 					for (int dx = 0; dx < w; dx++) {

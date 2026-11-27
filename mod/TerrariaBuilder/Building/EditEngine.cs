@@ -42,7 +42,7 @@ namespace TerrariaBuilder.Building
 
 		public static CommandResult Apply(string label, List<EditOp> ops)
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return CommandResult.Fail(WorldQuery.NotInWorld);
 			if (ops.Count == 0)
 				return CommandResult.Fail("nothing to do");
@@ -122,7 +122,7 @@ namespace TerrariaBuilder.Building
 		private static string SafetyCheck(List<EditOp> ops, TileRect bounds)
 		{
 			Dictionary<long, string> guarded = Protection.Scan(Expand(bounds, 1));
-			TileRect body = TileRect.OfPlayer(Players.Builder);
+			TileRect body = TileRect.OfBuilder();
 			var problems = new List<string>();
 			var seen = new HashSet<long>();
 
@@ -485,7 +485,7 @@ namespace TerrariaBuilder.Building
 		// Undoes the most recent build. Main thread.
 		public static CommandResult UndoLast()
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return CommandResult.Fail(WorldQuery.NotInWorld);
 			Snapshot s = UndoStack.Latest;
 			if (s == null)
@@ -504,7 +504,7 @@ namespace TerrariaBuilder.Building
 
 			// Only a problem where a solid block would appear in open space the player is in;
 			// a block that's there now and was there before doesn't move.
-			TileRect body = TileRect.OfPlayer(Players.Builder);
+			TileRect body = TileRect.OfBuilder();
 			for (int y = body.Top; y <= body.Bottom; y++) {
 				for (int x = body.Left; x <= body.Right; x++) {
 					if (s.WasSolidAt(x, y) && !IsSolid(Tiles.At(x, y)))
@@ -532,7 +532,7 @@ namespace TerrariaBuilder.Building
 		// request (from the desktop chat) are undone one at a time. Main thread.
 		public static CommandResult UndoLatestRequest()
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return CommandResult.Fail(WorldQuery.NotInWorld);
 			Snapshot latest = UndoStack.Latest;
 			if (latest == null)

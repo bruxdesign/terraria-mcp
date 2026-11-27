@@ -21,7 +21,7 @@ namespace TerrariaBuilder.World
 				return CommandResult.Fail(args.Error);
 
 			return CommandRouter.OnMain(() => {
-				if (Main.gameMenu)
+				if (!Host.InWorld)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				if (!WorldGen.InWorld(x, y, 10))
 					return CommandResult.Fail("that point is outside the world");
@@ -31,7 +31,7 @@ namespace TerrariaBuilder.World
 				// The game's verdict.
 				bool structureOk = WorldGen.StartRoomCheck(x, y);
 				string gameReason = structureOk ? null : Words(WorldGen.roomCheckFailureReason.ToString());
-				bool needsOk = structureOk && WorldGen.RoomNeeds(NPCID.Guide);
+				bool needsOk = structureOk && Housing.GameFindsNeeds();
 
 				// Our own look, for reasons.
 				Flood flood = FloodRoom(x, y);
@@ -139,16 +139,14 @@ namespace TerrariaBuilder.World
 					if (!t.HasTile)
 						continue;
 					int type = t.TileType;
-					n.Door |= In(TileID.Sets.RoomNeeds.CountsAsDoor, type) || TileID.Sets.Platforms[type];
-					n.Table |= In(TileID.Sets.RoomNeeds.CountsAsTable, type);
-					n.Chair |= In(TileID.Sets.RoomNeeds.CountsAsChair, type);
-					n.Light |= In(TileID.Sets.RoomNeeds.CountsAsTorch, type);
+					n.Door |= Housing.CountsAsDoor(type) || TileID.Sets.Platforms[type];
+					n.Table |= Housing.CountsAsTable(type);
+					n.Chair |= Housing.CountsAsChair(type);
+					n.Light |= Housing.CountsAsLight(type);
 				}
 			}
 			return n;
 		}
-
-		private static bool In(int[] set, int type) => System.Array.IndexOf(set, type) >= 0;
 
 		// "RoomIsTooSmall" -> "room is too small"; "None" -> null.
 		private static string Words(string enumName)

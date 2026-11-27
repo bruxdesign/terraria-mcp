@@ -49,16 +49,10 @@ namespace TerrariaBuilder.Bridge
 				"place_liquid" => BuildCommands.PlaceLiquid(args),
 				"set_wires" => BuildCommands.SetWires(args),
 				"trigger" => Trigger.Run(args),
-				// Request editor checks (not MCP tools): open it with text, read back its state.
-				"editor_open" => OnMain(() => {
-					UI.EditorSystem.Open(args.Str("text"));
-					return CommandResult.Success(UI.EditorSystem.IsOpen ? "opened" : "not available");
-				}),
-				"editor_state" => OnMain(EditorState),
 				// Test helper (not an MCP tool): tile entities in an area, e.g. logic sensors.
 				"tile_entities" => OnMain(() => TileEntitiesIn(args)),
 				"undo_last" => BuildCommands.UndoLast(),
-				_ => CommandResult.Fail($"unknown command \"{cmd}\""),
+				_ => HostCommands.TryHandle(cmd, args, out CommandResult own) ? own : CommandResult.Fail($"unknown command \"{cmd}\""),
 			};
 			return Respond(id, result);
 		}
@@ -78,8 +72,8 @@ namespace TerrariaBuilder.Bridge
 		}
 
 		private static CommandResult Status() => CommandResult.Success(new JsonObject {
-			["in_world"] = !Main.gameMenu,
-			["world"] = Main.gameMenu ? null : Main.worldName,
+			["in_world"] = Host.InWorld,
+			["world"] = Host.InWorld ? Main.worldName : null,
 			["paused"] = Main.gamePaused,
 			["undo_steps"] = UndoStack.Count,
 			["mod_version"] = Host.Version,
@@ -104,40 +98,6 @@ namespace TerrariaBuilder.Bridge
 			return CommandResult.Success(new JsonObject { ["entities"] = list });
 		}
 
-		private static CommandResult EditorState()
-		{
-			var s = UI.EditorSystem.State;
-			if (s == null)
-				return CommandResult.Fail("the editor isn't available");
-			var events = new JsonArray();
-			foreach (string e in s.Events)
-				events.Add(e);
-			var b = s.Buffer;
-			return CommandResult.Success(new JsonObject {
-				["open"] = UI.EditorSystem.IsOpen,
-				["cursor"] = b.Cursor,
-				["selection"] = b.HasSelection ? $"{b.SelectionStart}-{b.SelectionEnd}" : null,
-				["length"] = b.Length,
-				["text"] = b.Text,
-				["can_undo"] = b.CanUndo,
-				["can_redo"] = b.CanRedo,
-				["events"] = events,
-				["draw_calls"] = UI.EditorTextArea.DrawCalls,
-				["keyboard_calls"] = UI.EditorTextArea.KeyboardCalls,
-				["update_calls"] = UI.RequestEditorState.UpdateCalls,
-				["last_path"] = UI.EditorTextArea.LastPath,
-				["ime"] = UI.EditorTextArea.ImeState,
-				["has_focus"] = Main.hasFocus,
-				["wait_for_release"] = s.WaitForRelease,
-				["writing_text"] = Terraria.GameInput.PlayerInput.WritingText,
-				["chat_open"] = Main.drawingPlayerChat,
-				["inventory_open"] = Main.playerInventory,
-				["in_menu"] = Main.ingameOptionsWindow,
-				["player_velocity"] = $"{Players.Builder.velocity.X:0.0}, {Players.Builder.velocity.Y:0.0}",
-				["selected_slot"] = Players.Builder.selectedItem,
-			});
-		}
-
 		private static CommandResult Say(Args args)
 		{
 			string text = args.Str("text");
@@ -149,7 +109,7 @@ namespace TerrariaBuilder.Bridge
 				text = text[..500];
 
 			return OnMain(() => {
-				if (Main.gameMenu)
+				if (!Host.InWorld)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				Host.Post($"[Claude] {text}", ChatColors.Claude);
 				return CommandResult.Success("ok");

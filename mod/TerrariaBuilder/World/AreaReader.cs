@@ -54,7 +54,7 @@ namespace TerrariaBuilder.World
 			}
 
 			return CommandRouter.OnMain(() => {
-				if (Main.gameMenu)
+				if (!Host.InWorld)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				if (!TileRect.TryClipToWorld(x, y, width, height, out TileRect area))
 					return CommandResult.Fail("that area is entirely outside the world");
@@ -317,7 +317,7 @@ namespace TerrariaBuilder.World
 
 		private static void AddPlayer(TileRect area, JsonObject result)
 		{
-			TileRect body = TileRect.OfPlayer(Players.Builder);
+			TileRect body = TileRect.OfBuilder();
 			result["player_in_area"] = body.Intersects(area) ? body.ToBoxJson() : null;
 		}
 	}

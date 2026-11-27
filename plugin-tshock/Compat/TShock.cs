@@ -1,0 +1,203 @@
+// The TShock side of everything that differs between tModLoader and a TShock server.
+//
+// The building code (Bridge/, Building/, World/) is shared with the tModLoader mod and goes
+// through these names instead of the game's API. The mod's Compat\TModLoader.cs is the twin
+// of this file: keep the two in step, with the same names and the same meaning.
+//
+// A TShock server runs vanilla Terraria, whose tile API is older than tModLoader's: tiles are
+// ITile objects with methods such as active() and slope(), where tModLoader has properties
+// such as HasTile and Slope. GameTile below wraps an ITile in tModLoader's property names, so
+// the shared code reads the same on both.
+
+using System;
+using System.Collections.Concurrent;
+using System.Reflection;
+using Microsoft.Xna.Framework;
+using Terraria;
+using Terraria.Map;
+using Terraria.ObjectData;
+using TShockAPI;
+
+namespace TerrariaBuilder.Compat
+{
+	// tModLoader's names for a tile's slope; vanilla stores the same numbers as a byte.
+	internal enum SlopeType : byte
+	{
+		Solid = 0,
+		SlopeDownLeft = 1,
+		SlopeDownRight = 2,
+		SlopeUpLeft = 3,
+		SlopeUpRight = 4,
+	}
+
+	// One tile of the world, with tModLoader's property names. Like tModLoader's Tile it's a
+	// handle: changing a property changes the world.
+	internal struct GameTile
+	{
+		private readonly ITile _t;
+
+		public GameTile(ITile t) => _t = t;
+
+		// The vanilla tile, for the game's own methods (they take an ITile).
+		public ITile Raw => _t;
+
+		public bool HasTile { get => _t.active(); set => _t.active(value); }
+		public ushort TileType { get => _t.type; set => _t.type = value; }
+		public ushort WallType { get => _t.wall; set => _t.wall = value; }
+		public short TileFrameX { get => _t.frameX; set => _t.frameX = value; }
+		public short TileFrameY { get => _t.frameY; set => _t.frameY = value; }
+
+		public SlopeType Slope { get => (SlopeType)_t.slope(); set => _t.slope((byte)value); }
+		public bool IsHalfBlock { get => _t.halfBrick(); set => _t.halfBrick(value); }
+
+		public byte TileColor { get => _t.color(); set => _t.color(value); }
+		public byte WallColor { get => _t.wallColor(); set => _t.wallColor(value); }
+
+		public byte LiquidAmount { get => _t.liquid; set => _t.liquid = value; }
+		public int LiquidType { get => _t.liquidType(); set => _t.liquidType(value); }
+
+		public bool RedWire { get => _t.wire(); set => _t.wire(value); }
+		public bool BlueWire { get => _t.wire2(); set => _t.wire2(value); }
+		public bool GreenWire { get => _t.wire3(); set => _t.wire3(value); }
+		public bool YellowWire { get => _t.wire4(); set => _t.wire4(value); }
+		public bool HasActuator { get => _t.actuator(); set => _t.actuator(value); }
+		public bool IsActuated { get => _t.inActive(); set => _t.inActive(value); }
+	}
+
+	internal static class Tiles
+	{
+		public static GameTile At(int x, int y) => new(Main.tile[x, y]);
+
+		// The furniture placement rules for the object this tile belongs to, or null.
+		public static TileObjectData ObjectData(GameTile t) => TileObjectData.GetTileData(t.Raw);
+
+		// The tile's colour on the world map. A server never sets up the map's colour tables
+		// (only the game client does), so they're built here the first time.
+		public static Color MapColor(int x, int y)
+		{
+			if (!_mapReady) {
+				MapHelper.Initialize();
+				_mapReady = true;
+			}
+			return MapHelper.GetMapTileXnaColor(MapHelper.CreateMapTile(x, y, 255), x, y);
+		}
+
+		private static bool _mapReady;
+	}
+
+	// Items lying in the world (slots 0 to Main.maxItems - 1). Vanilla 1.4.5 keeps them as
+	// WorldItem, not Item.
+	internal static class DroppedItems
+	{
+		public static bool IsActive(int i) => Main.item[i].active;
+
+		public static Rectangle Hitbox(int i) => Main.item[i].Hitbox;
+
+		// Also tells every player the item is gone.
+		public static void Remove(int i) => Main.item[i].TurnToAirAndSync();
+	}
+
+	// What makes a room a home, as the game judges it. Vanilla 1.4.5 keeps the furniture
+	// lists as flags by tile type, and its room check takes no NPC.
+	internal static class Housing
+	{
+		public static bool GameFindsNeeds() => WorldGen.RoomNeeds();
+
+		public static bool CountsAsDoor(int type) => Terraria.ID.TileID.Sets.RoomNeeds.CountsAsDoor[type];
+		public static bool CountsAsTable(int type) => Terraria.ID.TileID.Sets.RoomNeeds.CountsAsTable[type];
+		public static bool CountsAsChair(int type) => Terraria.ID.TileID.Sets.RoomNeeds.CountsAsChair[type];
+		public static bool CountsAsLight(int type) => Terraria.ID.TileID.Sets.RoomNeeds.CountsAsTorch[type];
+	}
+
+	// An exact copy of one tile (block, wall, liquid, paint, slope, wires, frames, coatings),
+	// for undo snapshots.
+	internal struct TileCopy
+	{
+		private Tile _copy;
+
+		public static TileCopy Of(GameTile t)
+		{
+			var copy = new Tile();
+			copy.CopyFrom(t.Raw);
+			return new TileCopy { _copy = copy };
+		}
+
+		public readonly void WriteTo(GameTile t) => t.Raw.CopyFrom(_copy);
+	}
+
+	internal static class Players
+	{
+		// The player a request builds around and keeps clear of. For now, the first player
+		// on the server (step T3 lets a request name the player), or null if nobody is on.
+		public static Player Builder
+		{
+			get {
+				for (int i = 0; i < Main.maxPlayers; i++) {
+					Player p = Main.player[i];
+					if (p != null && p.active)
+						return p;
+				}
+				return null;
+			}
+		}
+	}
+
+	internal static class Host
+	{
+		private static readonly ConcurrentQueue<Action> Queue = new();
+		private static volatile bool _inWorld;
+
+		public static bool IsSinglePlayer => false;
+
+		// The server has finished loading its world.
+		public static bool InWorld => _inWorld;
+
+		public const string NotInWorldMessage = "the server hasn't finished loading its world yet";
+		public const string NoPlayerMessage = "no player is on the server";
+
+		public static string Version => Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+
+		// How many block, wall and item types exist. A TShock server has no other mods' ones.
+		public static int TileCount => Terraria.ID.TileID.Count;
+		public static int WallCount => Terraria.ID.WallID.Count;
+		public static int ItemCount => Terraria.ID.ItemID.Count;
+
+		public static string ModdedTileName(int type) => null;
+		public static string ModdedWallName(int type) => null;
+
+		// Runs on the server's main thread, from the plugin's tick hook (within about 1/60 s).
+		public static void RunOnMainThread(Action work) => Queue.Enqueue(work);
+
+		// A line in chat for everyone on the server. Call only on the main thread.
+		public static void Post(string text, Color color) => TSPlayer.All.SendMessage(text, color);
+
+		public static void LogInfo(string message) => TShock.Log.ConsoleInfo(message);
+
+		public static void LogWarn(string message, Exception e = null) =>
+			TShock.Log.ConsoleWarn(e == null ? message : $"{message}: {e}");
+
+		public static void LogError(string message, Exception e) =>
+			TShock.Log.ConsoleError(e == null ? message : $"{message}: {e}");
+
+		// Called by the plugin.
+		internal static void OnWorldReady() => _inWorld = true;
+
+		internal static void OnWorldClosed() => _inWorld = false;
+
+		internal static void RunQueuedWork()
+		{
+			while (Queue.TryDequeue(out Action work))
+				work();
+		}
+	}
+
+	// Listener commands only this host has: none yet.
+	internal static class HostCommands
+	{
+		public static bool TryHandle(string cmd, Bridge.Args args, out Bridge.CommandResult result)
+		{
+			result = default;
+			return false;
+		}
+	}
+}
