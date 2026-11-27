@@ -7,7 +7,28 @@ Nov 26, 2026 · @bruxdesign · draft 1
 - **T0: done (Nov 26), branch `tshock/port`.**
   - The current version is tagged `v1-tmodloader` as a restore point. The tag is only local for now; it isn't pushed to GitHub.
   - The port lives on its own branch, checked out in its own folder (`terraria-builder-tshock`, next to the main `terraria-builder` folder, as a git worktree). `main` and the working tModLoader mod don't change while the port is built.
-  - Nothing else has been built yet.
+- **T1: done (Nov 26), branch `tshock/port`.** The whole existing suite passes in tModLoader, built from this branch:
+  - `smoke_test.py` all OK
+  - `test_phase3.py` 16/16, `test_phase4.py` 18/18, `test_phase5.py` 16/16, `test_phase7.py` 14/14
+  - `test_roofs_ropes.py` 12/12
+  - `test_wiring_w1.py` 12/12, `test_wiring_w3.py` 22/22, `test_wiring_w4.py` 11/11, `test_wiring_w5.py` 17/17
+  - `build_7seg.py`: all 10 digits right, the 18 test presses undone
+
+  What changed:
+  - **A new file, `Compat/TModLoader.cs`**, holds everything that differs between tModLoader and a TShock server: `GameTile` and `Tiles.At(x, y)` for tile access, `TileCopy` for undo snapshots, `Players.Builder`, and `Host` (single player or not, version, block/wall/item counts, other mods' block names, the main thread, chat, logging). In the mod, each one is a direct pass-through to tModLoader, so behaviour is unchanged. The plugin gets its own copy with the same names.
+  - **18 files switched over to it** (`Bridge/`, `Building/`, `World/`, plus `Chat/AskClaude.cs` and `Chat/ClaudeBridge.cs`). It's renames only, no logic changes. None of `Bridge/`, `Building/` or `World/` imports `Terraria.ModLoader` any more.
+  - **Undo snapshots** store one `TileCopy` per tile instead of five separate arrays of tModLoader's tile data.
+
+  **Left for later steps:**
+  - **T2:** the shared files still use a few names that only tModLoader adds to the game (`SlopeType`, `NetmodeID`, maybe `LiquidID` and `PaintID`). The plugin's `Compat` has to supply whichever ones vanilla lacks. Compiling against TShock will show exactly which.
+  - **T2:** `CommandRouter` still has the request editor's test commands (`editor_open`, `editor_state`) and its `status` reply reads editor and input state. Those parts move out of the shared file.
+  - **T6:** `ClaudeBridge` still reads its settings through `ModConfig` and logs through tModLoader's logger.
+
+  Notes for testing:
+  - **Compile-only build,** which doesn't replace the installed `.tmod`: put a copy of `ModSources\tModLoader.targets` in `mod\` (it's in `.git\info\exclude`), then run `dotnet build "/p:CustomAfterMicrosoftCommonTargets=<file>"`, where the file is `<Project><Target Name="BuildMod" /></Project>`. That replaces tModLoader's packaging step with an empty one.
+  - **To test in game,** point the `ModSources\TerrariaBuilder` junction at this folder's `mod\TerrariaBuilder` and Build + Reload, then point it back afterwards. The installed `.tmod` stays this branch's build until the next Build + Reload from `main`.
+  - **Run phase 3 with an empty undo history.** Its last check expects "nothing to undo", and phase 4, phase 5 and W3 leave builds standing. Also don't stand next to a sign: the builder reports each tile only once, so the sign hides the "inside the player" message.
+  - **Set `PYTHONIOENCODING=utf-8`** when sending test output to a file, or printing `◢` crashes phase 4 and the roofs test partway.
 
 ## The goal
 

@@ -5,6 +5,7 @@ using Terraria.DataStructures;
 using Terraria.GameContent.Tile_Entities;
 using Terraria.ID;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -38,7 +39,7 @@ namespace TerrariaBuilder.Building
 			List<TileEntity> stale = TileEntity.ByPosition
 				.Where(kv => kv.Value is TELogicSensor && area.Contains(kv.Key.X, kv.Key.Y))
 				.Where(kv => {
-					Tile t = Main.tile[kv.Key.X, kv.Key.Y];
+					GameTile t = Tiles.At(kv.Key.X, kv.Key.Y);
 					return !t.HasTile || !IsSensor(t.TileType);
 				})
 				.Select(kv => kv.Value)
@@ -53,7 +54,7 @@ namespace TerrariaBuilder.Building
 
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					if (!t.HasTile || !IsSensor(t.TileType))
 						continue;
 					if (TileEntity.ByPosition.TryGetValue(new Point16(i, j), out TileEntity te) && te is TELogicSensor)

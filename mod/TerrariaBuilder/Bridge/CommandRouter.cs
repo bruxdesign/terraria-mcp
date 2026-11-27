@@ -2,9 +2,9 @@ using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Terraria;
-using Terraria.ModLoader;
 using TerrariaBuilder.Building;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Bridge
 {
@@ -82,7 +82,7 @@ namespace TerrariaBuilder.Bridge
 			["world"] = Main.gameMenu ? null : Main.worldName,
 			["paused"] = Main.gamePaused,
 			["undo_steps"] = UndoStack.Count,
-			["mod_version"] = ModContent.GetInstance<TerrariaBuilder>().Version.ToString(),
+			["mod_version"] = Host.Version,
 		});
 
 		private static CommandResult TileEntitiesIn(Args args)
@@ -133,8 +133,8 @@ namespace TerrariaBuilder.Bridge
 				["chat_open"] = Main.drawingPlayerChat,
 				["inventory_open"] = Main.playerInventory,
 				["in_menu"] = Main.ingameOptionsWindow,
-				["player_velocity"] = $"{Main.LocalPlayer.velocity.X:0.0}, {Main.LocalPlayer.velocity.Y:0.0}",
-				["selected_slot"] = Main.LocalPlayer.selectedItem,
+				["player_velocity"] = $"{Players.Builder.velocity.X:0.0}, {Players.Builder.velocity.Y:0.0}",
+				["selected_slot"] = Players.Builder.selectedItem,
 			});
 		}
 
@@ -151,7 +151,7 @@ namespace TerrariaBuilder.Bridge
 			return OnMain(() => {
 				if (Main.gameMenu)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
-				Main.NewText($"[Claude] {text}", ChatColors.Claude);
+				Host.Post($"[Claude] {text}", ChatColors.Claude);
 				return CommandResult.Success("ok");
 			});
 		}

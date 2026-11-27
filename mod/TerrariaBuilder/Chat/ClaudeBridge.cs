@@ -15,6 +15,7 @@ using Terraria.ModLoader;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Building;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Chat
 {
@@ -412,7 +413,7 @@ namespace TerrariaBuilder.Chat
 			run.Timeout?.Dispose();
 			run.Heartbeat?.Dispose();
 			if (!_unloading) {
-				Main.QueueMainThreadAction(() => {
+				Host.RunOnMainThread(() => {
 					if (UndoStack.CurrentGroup == run.Group)
 						UndoStack.EndGroup();
 				});
@@ -551,9 +552,9 @@ namespace TerrariaBuilder.Chat
 			if (_unloading)
 				return;
 			Interlocked.Exchange(ref _lastPostTicks, DateTime.UtcNow.Ticks);
-			Main.QueueMainThreadAction(() => {
+			Host.RunOnMainThread(() => {
 				if (!_unloading && !Main.gameMenu)
-					Main.NewText(text, color);
+					Host.Post(text, color);
 			});
 		}
 

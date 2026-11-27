@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Terraria;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -30,11 +31,11 @@ namespace TerrariaBuilder.Building
 		};
 		private static readonly Dictionary<char, int> MaskOfChar = CharOf.ToDictionary(kv => kv.Value, kv => kv.Key);
 
-		public static int Get(Tile t) =>
+		public static int Get(GameTile t) =>
 			(t.RedWire ? Red : 0) | (t.BlueWire ? Blue : 0) | (t.GreenWire ? Green : 0) | (t.YellowWire ? Yellow : 0);
 
 		// Adds or removes the colours in mask; true if anything changed.
-		public static bool Change(Tile t, int mask, bool add)
+		public static bool Change(GameTile t, int mask, bool add)
 		{
 			int before = Get(t);
 			int after = add ? before | mask : before & ~mask;

@@ -7,6 +7,7 @@ using Terraria.ID;
 using Terraria.ObjectData;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -78,7 +79,7 @@ namespace TerrariaBuilder.Building
 				why = WorldQuery.NotInWorld;
 				return null;
 			}
-			if (Main.netMode != NetmodeID.SinglePlayer) {
+			if (!Host.IsSinglePlayer) {
 				why = "triggering only works in single-player";
 				return null;
 			}
@@ -86,7 +87,7 @@ namespace TerrariaBuilder.Building
 				why = "that point is outside the world";
 				return null;
 			}
-			Tile t = Main.tile[x, y];
+			GameTile t = Tiles.At(x, y);
 			if (!t.HasTile || !Inputs.Contains(t.TileType)) {
 				why = $"nothing at ({x}, {y}) can be triggered ({(t.HasTile ? WorldQuery.TileName(t.TileType) : "empty")}); point at a switch, lever, pressure plate or timer";
 				return null;
@@ -103,13 +104,13 @@ namespace TerrariaBuilder.Building
 				return null;
 
 			// Refusals.
-			TileRect body = TileRect.OfPlayer(Main.LocalPlayer);
+			TileRect body = TileRect.OfPlayer(Players.Builder);
 			int minX = x, minY = y, maxX = x, maxY = y;
 			foreach (long k in reached) {
 				int i = (int)(k >> 32), j = (int)k;
 				minX = System.Math.Min(minX, i); maxX = System.Math.Max(maxX, i);
 				minY = System.Math.Min(minY, j); maxY = System.Math.Max(maxY, j);
-				Tile r = Main.tile[i, j];
+				GameTile r = Tiles.At(i, j);
 				if (r.HasTile && Dangerous.TryGetValue(r.TileType, out string what)) {
 					why = $"refused, nothing changed: the circuit reaches {what} at ({i}, {j}). Effects like that can't be undone or could hurt the player, so trigger it in game yourself, or rewire it to test without it";
 					return null;
@@ -154,7 +155,7 @@ namespace TerrariaBuilder.Building
 
 			void Source(int x, int y)
 			{
-				int mask = Wires.Get(Main.tile[x, y]);
+				int mask = Wires.Get(Tiles.At(x, y));
 				reached.Add(Protection.Key(x, y));
 				foreach (int bit in new[] { Wires.Red, Wires.Blue, Wires.Green, Wires.Yellow }) {
 					if ((mask & bit) != 0 && visited.Add((Protection.Key(x, y), bit)))
@@ -173,12 +174,12 @@ namespace TerrariaBuilder.Building
 					why = $"refused, nothing changed: the circuit is bigger than {MaxReach:N0} tiles";
 					return false;
 				}
-				Tile t = Main.tile[x, y];
+				GameTile t = Tiles.At(x, y);
 				if (t.HasTile && t.TileType == TileID.LogicGateLamp) {
 					int gy = y;
-					while (WorldGen.InWorld(x, gy + 1, 2) && Main.tile[x, gy + 1].HasTile && Main.tile[x, gy + 1].TileType == TileID.LogicGateLamp)
+					while (WorldGen.InWorld(x, gy + 1, 2) && Tiles.At(x, gy + 1).HasTile && Tiles.At(x, gy + 1).TileType == TileID.LogicGateLamp)
 						gy++;
-					Tile below = Main.tile[x, gy + 1];
+					GameTile below = Tiles.At(x, gy + 1);
 					if (below.HasTile && below.TileType == TileID.LogicGate && gates.Add(Protection.Key(x, gy + 1))) {
 						gatesFollowed++;
 						Source(x, gy + 1);
@@ -188,14 +189,14 @@ namespace TerrariaBuilder.Building
 					int nx = x + dx, ny = y + dy;
 					if (!WorldGen.InWorld(nx, ny, 2))
 						continue;
-					if ((Wires.Get(Main.tile[nx, ny]) & bit) != 0 && visited.Add((Protection.Key(nx, ny), bit)))
+					if ((Wires.Get(Tiles.At(nx, ny)) & bit) != 0 && visited.Add((Protection.Key(nx, ny), bit)))
 						queue.Enqueue((nx, ny, bit));
 				}
 			}
 			return true;
 		}
 
-		private static (int X, int Y, int W, int H) Footprint(int x, int y, Tile t)
+		private static (int X, int Y, int W, int H) Footprint(int x, int y, GameTile t)
 		{
 			TileObjectData data = TileObjectData.GetTileData(t);
 			int w = data?.Width ?? 1, h = data?.Height ?? 1;
@@ -209,7 +210,7 @@ namespace TerrariaBuilder.Building
 			var a = new (bool, ushort, short, short, bool)[r.Width * r.Height];
 			for (int j = r.Top; j <= r.Bottom; j++) {
 				for (int i = r.Left; i <= r.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					a[(j - r.Top) * r.Width + (i - r.Left)] = (t.HasTile, t.TileType, t.TileFrameX, t.TileFrameY, t.IsActuated);
 				}
 			}
@@ -288,7 +289,7 @@ namespace TerrariaBuilder.Building
 			if (a.Type == TileID.LogicGate)   // the gate's type is in frameY; on/off is in frameX
 				return ($"gate {x},{y}", $"logic gate: output {(a.FX > b.FX ? "on" : "off")}");
 			// Other objects switch by frame (torches, lamps, switches, timers...): group by object.
-			Tile t = Main.tile[x, y];
+			GameTile t = Tiles.At(x, y);
 			(int ox, int oy, _, _) = t.HasTile ? Footprint(x, y, t) : (x, y, 1, 1);
 			return ($"obj {ox},{oy}", $"{name}: switched");
 		}

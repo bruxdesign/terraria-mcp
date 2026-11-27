@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -17,11 +18,7 @@ namespace TerrariaBuilder.Building
 		public int Group;          // the /mcp request that made it (0 = none)
 		public int Cells => Area.Width * Area.Height;
 
-		private readonly TileTypeData[] _type;
-		private readonly WallTypeData[] _wall;
-		private readonly LiquidData[] _liquid;
-		private readonly TileWallWireStateData[] _state;
-		private readonly TileWallBrightnessInvisibilityData[] _coating;
+		private readonly TileCopy[] _tiles;
 		private readonly bool[] _solid;
 		public readonly Dictionary<long, string> ProtectedAtTime;
 
@@ -30,11 +27,7 @@ namespace TerrariaBuilder.Building
 			Area = area;
 			Label = label;
 			int n = area.Width * area.Height;
-			_type = new TileTypeData[n];
-			_wall = new WallTypeData[n];
-			_liquid = new LiquidData[n];
-			_state = new TileWallWireStateData[n];
-			_coating = new TileWallBrightnessInvisibilityData[n];
+			_tiles = new TileCopy[n];
 			_solid = new bool[n];
 			ProtectedAtTime = Protection.Scan(area);
 		}
@@ -46,13 +39,9 @@ namespace TerrariaBuilder.Building
 			var s = new Snapshot(area, label);
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					int k = s.Index(i, j);
-					s._type[k] = t.Get<TileTypeData>();
-					s._wall[k] = t.Get<WallTypeData>();
-					s._liquid[k] = t.Get<LiquidData>();
-					s._state[k] = t.Get<TileWallWireStateData>();
-					s._coating[k] = t.Get<TileWallBrightnessInvisibilityData>();
+					s._tiles[k] = TileCopy.Of(t);
 					s._solid[k] = t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
 				}
 			}
@@ -65,13 +54,9 @@ namespace TerrariaBuilder.Building
 		{
 			for (int j = Area.Top; j <= Area.Bottom; j++) {
 				for (int i = Area.Left; i <= Area.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					int k = Index(i, j);
-					t.Get<TileTypeData>() = _type[k];
-					t.Get<WallTypeData>() = _wall[k];
-					t.Get<LiquidData>() = _liquid[k];
-					t.Get<TileWallWireStateData>() = _state[k];
-					t.Get<TileWallBrightnessInvisibilityData>() = _coating[k];
+					_tiles[k].WriteTo(t);
 				}
 			}
 
@@ -89,7 +74,7 @@ namespace TerrariaBuilder.Building
 			// Wake restored liquids so they settle (and drain, if the restore opened a gap).
 			for (int j = Area.Top; j <= Area.Bottom; j++) {
 				for (int i = Area.Left; i <= Area.Right; i++) {
-					if (Main.tile[i, j].LiquidAmount > 0)
+					if (Tiles.At(i, j).LiquidAmount > 0)
 						Liquid.AddWater(i, j);
 				}
 			}

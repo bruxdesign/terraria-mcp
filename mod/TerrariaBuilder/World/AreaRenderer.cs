@@ -5,6 +5,7 @@ using Terraria;
 using Terraria.Map;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Building;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -86,7 +87,7 @@ namespace TerrariaBuilder.World
 				for (int i = area.Left; i <= area.Right; i++) {
 					int k = (j - area.Top) * area.Width + (i - area.Left);
 					colors[k] = MapColor(i, j);
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					shapes[k] = t.HasTile ? Shapes.Of(t) : Shape.Full;
 					if (shapes[k] != Shape.Full)
 						behind[k] = BehindColor(i, j, colors[k]);
@@ -97,7 +98,7 @@ namespace TerrariaBuilder.World
 				}
 			}
 
-			TileRect body = TileRect.OfPlayer(Main.LocalPlayer);
+			TileRect body = TileRect.OfPlayer(Players.Builder);
 			return new Capture {
 				Area = area,
 				Colors = colors,
@@ -123,7 +124,7 @@ namespace TerrariaBuilder.World
 				int x = i + dx, y = j + dy;
 				if (!WorldGen.InWorld(x, y))
 					continue;
-				Tile n = Main.tile[x, y];
+				GameTile n = Tiles.At(x, y);
 				if (!n.HasTile || !Main.tileSolid[n.TileType] || Main.tileSolidTop[n.TileType])
 					return MapColor(x, y);
 			}

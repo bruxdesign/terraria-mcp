@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using Terraria;
-using Terraria.ModLoader;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Bridge
 {
@@ -20,7 +20,7 @@ namespace TerrariaBuilder.Bridge
 			T value = default;
 			Exception failure = null;
 
-			Main.QueueMainThreadAction(() => {
+			Host.RunOnMainThread(() => {
 				try {
 					value = work();
 				}
@@ -39,7 +39,7 @@ namespace TerrariaBuilder.Bridge
 			}
 
 			if (failure != null) {
-				ModContent.GetInstance<TerrariaBuilder>().Logger.Error("Command failed on the main thread", failure);
+				Host.LogError("Command failed on the main thread", failure);
 				result = default;
 				error = $"internal error: {failure.Message}";
 				return false;

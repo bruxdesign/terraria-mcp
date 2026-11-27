@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
 using TerrariaBuilder.Bridge;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -24,7 +25,7 @@ namespace TerrariaBuilder.World
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				if (!WorldGen.InWorld(x, y, 10))
 					return CommandResult.Fail("that point is outside the world");
-				if (IsBoundary(Main.tile[x, y]))
+				if (IsBoundary(Tiles.At(x, y)))
 					return CommandResult.Fail($"({x}, {y}) is inside a block, door or platform; give a point in the room's open space");
 
 				// The game's verdict.
@@ -70,7 +71,7 @@ namespace TerrariaBuilder.World
 			});
 		}
 
-		private static bool IsBoundary(Tile t) =>
+		private static bool IsBoundary(GameTile t) =>
 			t.HasTile && !t.IsActuated &&
 			(Main.tileSolid[t.TileType] || TileID.Sets.Platforms[t.TileType] || t.TileType == TileID.OpenDoor);
 
@@ -102,7 +103,7 @@ namespace TerrariaBuilder.World
 				f.MinY = System.Math.Min(f.MinY, y);
 				f.MaxX = System.Math.Max(f.MaxX, x);
 				f.MaxY = System.Math.Max(f.MaxY, y);
-				if (Main.tile[x, y].WallType == WallID.None) {
+				if (Tiles.At(x, y).WallType == WallID.None) {
 					if (f.MissingWall == 0)
 						f.MissingWallAt = (x, y);
 					f.MissingWall++;
@@ -114,7 +115,7 @@ namespace TerrariaBuilder.World
 						f.Enclosed = false;
 						return f;
 					}
-					if (IsBoundary(Main.tile[nx, ny]))
+					if (IsBoundary(Tiles.At(nx, ny)))
 						continue;
 					if (seen.Add(((long)nx << 32) | (uint)ny))
 						queue.Enqueue((nx, ny));
@@ -134,7 +135,7 @@ namespace TerrariaBuilder.World
 			var n = new Needs();
 			for (int y = f.MinY - 1; y <= f.MaxY + 1; y++) {
 				for (int x = f.MinX - 1; x <= f.MaxX + 1; x++) {
-					Tile t = Main.tile[x, y];
+					GameTile t = Tiles.At(x, y);
 					if (!t.HasTile)
 						continue;
 					int type = t.TileType;

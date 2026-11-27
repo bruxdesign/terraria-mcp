@@ -6,6 +6,7 @@ using Terraria.ID;
 using Terraria.ObjectData;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -121,7 +122,7 @@ namespace TerrariaBuilder.Building
 		private static string SafetyCheck(List<EditOp> ops, TileRect bounds)
 		{
 			Dictionary<long, string> guarded = Protection.Scan(Expand(bounds, 1));
-			TileRect body = TileRect.OfPlayer(Main.LocalPlayer);
+			TileRect body = TileRect.OfPlayer(Players.Builder);
 			var problems = new List<string>();
 			var seen = new HashSet<long>();
 
@@ -146,7 +147,7 @@ namespace TerrariaBuilder.Building
 						Report(op.X, op.Y, $"({op.X}, {op.Y}) holds up a {above} at ({op.X}, {op.Y - 1})");
 					// Signs can hang from any side.
 					foreach ((int dx, int dy) in new[] { (-1, 0), (1, 0), (0, 1) }) {
-						Tile n = Main.tile[op.X + dx, op.Y + dy];
+						GameTile n = Tiles.At(op.X + dx, op.Y + dy);
 						if (n.HasTile && Main.tileSign[n.TileType])
 							Report(op.X, op.Y, $"({op.X}, {op.Y}) holds a sign at ({op.X + dx}, {op.Y + dy})");
 					}
@@ -201,7 +202,7 @@ namespace TerrariaBuilder.Building
 						solidAfter[k] = false;
 						break;
 					case OpKind.ModifyBlock when op.Shape != Shape.Keep:
-						solidAfter[k] = op.Shape == Shape.Full && IsFullSolid(Main.tile[op.X, op.Y]);
+						solidAfter[k] = op.Shape == Shape.Full && IsFullSolid(Tiles.At(op.X, op.Y));
 						break;
 					case OpKind.RemoveLiquid:
 						cleared.Add(k);
@@ -215,7 +216,7 @@ namespace TerrariaBuilder.Building
 				return;
 
 			bool Solid(int x, int y) =>
-				solidAfter.TryGetValue(Protection.Key(x, y), out bool s) ? s : IsFullSolid(Main.tile[x, y]);
+				solidAfter.TryGetValue(Protection.Key(x, y), out bool s) ? s : IsFullSolid(Tiles.At(x, y));
 
 			// Liquid in a tile after this build: -1 for none, otherwise its LiquidID; full = 255.
 			int LiquidAfter(int x, int y, out bool full)
@@ -224,7 +225,7 @@ namespace TerrariaBuilder.Building
 				full = true;
 				if (added.TryGetValue(k, out int type))
 					return type;
-				Tile t = Main.tile[x, y];
+				GameTile t = Tiles.At(x, y);
 				if (cleared.Contains(k) || t.LiquidAmount == 0 || Solid(x, y))
 					return -1;
 				full = t.LiquidAmount == 255;
@@ -237,8 +238,8 @@ namespace TerrariaBuilder.Building
 			// Tiles that become open (a block removed, sloped or replaced by a non-solid one, or
 			// liquid drained): liquid next to them would flow in.
 			foreach (EditOp op in ops) {
-				bool opens = (solidAfter.TryGetValue(Protection.Key(op.X, op.Y), out bool s) && !s && IsFullSolid(Main.tile[op.X, op.Y]))
-					|| (op.Kind == OpKind.RemoveLiquid && Main.tile[op.X, op.Y].LiquidAmount > 0);
+				bool opens = (solidAfter.TryGetValue(Protection.Key(op.X, op.Y), out bool s) && !s && IsFullSolid(Tiles.At(op.X, op.Y)))
+					|| (op.Kind == OpKind.RemoveLiquid && Tiles.At(op.X, op.Y).LiquidAmount > 0);
 				if (!opens)
 					continue;
 				foreach ((int dx, int dy) in sides) {
@@ -292,14 +293,14 @@ namespace TerrariaBuilder.Building
 			}
 		}
 
-		private static bool IsFullSolid(Tile t) => IsSolid(t) && !t.IsHalfBlock && t.Slope == SlopeType.Solid;
+		private static bool IsFullSolid(GameTile t) => IsSolid(t) && !t.IsHalfBlock && t.Slope == SlopeType.Solid;
 
 		private enum Outcome { Changed, Unchanged, Failed }
 
 		private static Outcome Run(EditOp op, out string why)
 		{
 			why = null;
-			Tile t = Main.tile[op.X, op.Y];
+			GameTile t = Tiles.At(op.X, op.Y);
 			switch (op.Kind) {
 				case OpKind.PlaceBlock: {
 					Shape shape = op.Shape == Shape.Keep ? Shape.Full : op.Shape;
@@ -448,7 +449,7 @@ namespace TerrariaBuilder.Building
 			var blockers = new List<string>();
 			for (int y = fp.Top; y <= fp.Bottom; y++) {
 				for (int x = fp.Left; x <= fp.Right; x++) {
-					Tile t = Main.tile[x, y];
+					GameTile t = Tiles.At(x, y);
 					if (!t.HasTile)
 						continue;
 					if (Main.tileCut[t.TileType])
@@ -459,7 +460,7 @@ namespace TerrariaBuilder.Building
 			}
 
 			(int ox, int oy) = Furniture.Origin(fp, op.Type, op.Style);
-			Tile origin = Main.tile[ox, oy];
+			GameTile origin = Tiles.At(ox, oy);
 			if (origin.HasTile && origin.TileType == op.Type)
 				return Outcome.Unchanged;
 
@@ -503,10 +504,10 @@ namespace TerrariaBuilder.Building
 
 			// Only a problem where a solid block would appear in open space the player is in;
 			// a block that's there now and was there before doesn't move.
-			TileRect body = TileRect.OfPlayer(Main.LocalPlayer);
+			TileRect body = TileRect.OfPlayer(Players.Builder);
 			for (int y = body.Top; y <= body.Bottom; y++) {
 				for (int x = body.Left; x <= body.Right; x++) {
-					if (s.WasSolidAt(x, y) && !IsSolid(Main.tile[x, y]))
+					if (s.WasSolidAt(x, y) && !IsSolid(Tiles.At(x, y)))
 						return CommandResult.Fail($"you're standing where blocks would come back (around {x}, {y}); step out of the build area and try again.");
 				}
 			}
@@ -562,7 +563,7 @@ namespace TerrariaBuilder.Building
 			});
 		}
 
-		private static bool IsSolid(Tile t) =>
+		private static bool IsSolid(GameTile t) =>
 			t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
 
 		private static TileRect Expand(TileRect r, int by)

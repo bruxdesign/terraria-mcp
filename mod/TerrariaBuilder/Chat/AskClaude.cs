@@ -2,6 +2,7 @@ using Terraria;
 using Terraria.ID;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.UI.Text;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Chat
 {
@@ -19,7 +20,7 @@ namespace TerrariaBuilder.Chat
 				return "there's nothing to send";
 			if (request.Length > MaxLength)
 				return $"that request is {request.Length:N0} characters; the limit is {MaxLength:N0}";
-			if (Main.netMode != NetmodeID.SinglePlayer)
+			if (!Host.IsSinglePlayer)
 				return "asking Claude from the game only works in single-player for now";
 			if (!CommandListener.IsRunning)
 				return $"the mod's listener isn't running, so Claude can't reach the world ({CommandListener.LastError ?? "unknown error"})";
@@ -29,8 +30,8 @@ namespace TerrariaBuilder.Chat
 			if (error != null)
 				return error;
 
-			Main.NewText($"You asked Claude: {Echo(request)}", ChatColors.Dim);
-			Main.NewText(followUp ? "Claude is on it (continuing the conversation; /mcp new starts fresh)..." : "Claude is on it...", ChatColors.Info);
+			Host.Post($"You asked Claude: {Echo(request)}", ChatColors.Dim);
+			Host.Post(followUp ? "Claude is on it (continuing the conversation; /mcp new starts fresh)..." : "Claude is on it...", ChatColors.Info);
 			return null;
 		}
 

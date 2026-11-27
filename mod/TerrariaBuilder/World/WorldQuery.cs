@@ -2,7 +2,7 @@ using System;
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
-using Terraria.ModLoader;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -64,23 +64,21 @@ namespace TerrariaBuilder.World
 			"Tile coordinates. x grows to the right; y grows DOWNWARD, so a smaller y is higher up. One tile is 16 pixels.";
 
 		// Solid blocks and platforms: things you can stand on or build on top of.
-		public static bool IsGround(Tile t) =>
+		public static bool IsGround(GameTile t) =>
 			t.HasTile && !t.IsActuated && (Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]);
 
 		public static string TileName(int type)
 		{
 			if (type < TileID.Count)
 				return TileID.Search.GetName(type);
-			ModTile mt = TileLoader.GetTile(type);
-			return mt != null ? $"{mt.Mod.Name}/{mt.Name}" : $"Tile{type}";
+			return Host.ModdedTileName(type) ?? $"Tile{type}";
 		}
 
 		public static string WallName(int type)
 		{
 			if (type < WallID.Count)
 				return WallID.Search.GetName(type);
-			ModWall mw = WallLoader.GetWall(type);
-			return mw != null ? $"{mw.Mod.Name}/{mw.Name}" : $"Wall{type}";
+			return Host.ModdedWallName(type) ?? $"Wall{type}";
 		}
 
 		public static string LiquidName(int type) => type switch {
