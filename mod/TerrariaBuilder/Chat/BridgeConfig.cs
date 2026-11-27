@@ -4,7 +4,8 @@ using Terraria.ModLoader.Config;
 namespace TerrariaBuilder.Chat
 {
 	// Settings for the /mcp chat bridge (Settings -> Mod Configuration -> Terraria Builder).
-	// Saved by tModLoader in ModConfigs\TerrariaBuilder_BridgeConfig.json.
+	// Saved by tModLoader in ModConfigs\TerrariaBuilder_BridgeConfig.json. The bridge itself
+	// reads them as BridgeSettings, which the TShock plugin fills in from its own file.
 	public class BridgeConfig : ModConfig
 	{
 		public override ConfigScope Mode => ConfigScope.ClientSide;
@@ -13,7 +14,7 @@ namespace TerrariaBuilder.Chat
 		[DefaultValue("")]
 		public string ClaudePath;
 
-		[DefaultValue(@"C:\projects\terraria-builder\mcp-server\.venv\Scripts\python.exe")]
+		[DefaultValue(BridgeSettings.DefaultPython)]
 		public string McpServerPython;
 
 		// Empty: Claude Code's default model for this account.
@@ -26,18 +27,24 @@ namespace TerrariaBuilder.Chat
 		[DefaultValue("medium")]
 		public string Effort;
 
-		[DefaultValue(DefaultStyle)]
+		[DefaultValue(BridgeSettings.DefaultStyle)]
 		public string BuildStyle;
 
 		[DefaultValue(true)]
 		public bool ShowSteps;
 
-		public const string DefaultStyle =
-			"medieval: gray or stone brick walls with dark wood trim and beams, steep sloped roofs in red " +
-			"or dark brick, glass windows, wooden doors, platforms for upper floors, and torches or lanterns inside.";
-
 		[Range(1, 30)]
 		[DefaultValue(10)]
 		public int TimeoutMinutes;
+
+		internal BridgeSettings ToSettings() => new() {
+			ClaudePath = ClaudePath,
+			McpServerPython = McpServerPython,
+			Model = Model,
+			Effort = Effort,
+			BuildStyle = BuildStyle,
+			ShowSteps = ShowSteps,
+			TimeoutMinutes = TimeoutMinutes,
+		};
 	}
 }

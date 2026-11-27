@@ -29,6 +29,8 @@
     <Compile Include="..\mod\TerrariaBuilder\Building\**\*.cs" LinkBase="Shared\Building" />
     <Compile Include="..\mod\TerrariaBuilder\World\**\*.cs" LinkBase="Shared\World" />
     <Compile Include="..\mod\TerrariaBuilder\ChatColors.cs" Link="Shared\ChatColors.cs" />
+    <!-- The /mcp bridge, without the mod's Mod Configuration (the plugin has its own settings file). -->
+    <Compile Include="..\mod\TerrariaBuilder\Chat\**\*.cs" Exclude="..\mod\TerrariaBuilder\Chat\BridgeConfig.cs" LinkBase="Shared\Chat" />
   </ItemGroup>
 
   <ItemGroup>

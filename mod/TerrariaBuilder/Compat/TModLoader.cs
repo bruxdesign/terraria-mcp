@@ -134,6 +134,30 @@ namespace TerrariaBuilder.Compat
 		public static void LogError(string message, Exception e) => Log.Error(message, e);
 
 		private static log4net.ILog Log => ModContent.GetInstance<TerrariaBuilder>().Logger;
+
+		// Where a player finds the log, and changes the /mcp bridge's settings.
+		public const string LogWhere = "client.log";
+		public const string SettingsWhere = "Settings > Mod Configuration > Terraria Builder";
+
+		public static Chat.BridgeSettings BridgeSettings => ModContent.GetInstance<Chat.BridgeConfig>().ToSettings();
+
+		// Null if /mcp may ask Claude here, otherwise why not.
+		public static string CantAskClaudeReason =>
+			IsSinglePlayer ? null : "asking Claude from the game only works in single-player for now";
+
+		// /mcp on its own opens the request editor. Returns false if this host has none.
+		public static bool OpenRequestEditor(Action<string, Color> reply)
+		{
+			if (!IsSinglePlayer) {
+				reply("Asking Claude from chat only works in single-player for now.", ChatColors.Warn);
+				return true;
+			}
+			UI.EditorSystem.Open();
+			return true;
+		}
+
+		// Added to /mcp help's first line.
+		public const string EditorHint = "   (/mcp alone opens a bigger text box)";
 	}
 
 	// Listener commands only this host has: here, the request editor's test commands.

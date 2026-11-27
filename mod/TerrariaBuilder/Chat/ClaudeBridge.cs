@@ -8,10 +8,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
-using log4net;
 using Microsoft.Xna.Framework;
 using Terraria;
-using Terraria.ModLoader;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Building;
 using TerrariaBuilder.World;
@@ -42,7 +40,7 @@ namespace TerrariaBuilder.Chat
 			"web or use anything outside this Terraria world. If asked to, say briefly that you can't, " +
 			"because you only have tools for building in Terraria.\n\n" +
 			"How to work: each request ends with the game context (the same as get_context) taken when " +
-			"it was sent, so you don't need get_context first. Look at the site before you build " +
+			"it was sent, so you don't need get_context first. If there's no game context (nobody is in the world, e.g. a request typed into a server's console), build where the request says. Look at the site before you build " +
 			"(read_area summary, or render_area), build near the player unless they say where, and never " +
 			"over chests, signs or other protected objects. Work in few, large steps: plan the whole " +
 			"structure, then place it with one or a few place_blueprint calls rather than many small edits, " +
@@ -76,7 +74,6 @@ namespace TerrariaBuilder.Chat
 			public Process Process;
 			public DateTime Started;
 			public bool Resumed;
-			public ILog Log;
 			public bool ShowSteps;
 			public Timer Timeout;
 			public Timer Heartbeat;
@@ -103,13 +100,13 @@ namespace TerrariaBuilder.Chat
 					return $"Claude is still working on the last request ({RunningSecondsLocked():0} s so far). Wait for it, or type /mcp stop.";
 			}
 
-			BridgeConfig config = ModContent.GetInstance<BridgeConfig>();
+			BridgeSettings config = Host.BridgeSettings;
 			string claude = FindClaude(config.ClaudePath, out string claudeError);
 			if (claude == null)
 				return claudeError;
 			string python = (config.McpServerPython ?? "").Trim().Trim('"');
 			if (python.Length == 0 || !File.Exists(python))
-				return $"the MCP server's Python wasn't found at \"{python}\". Set it in Settings > Mod Configuration > Terraria Builder.";
+				return $"the MCP server's Python wasn't found at \"{python}\". Set it in {Host.SettingsWhere}.";
 
 			string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TerrariaBuilder");
 			string workDir = Path.Combine(home, "workdir");
@@ -121,6 +118,8 @@ namespace TerrariaBuilder.Chat
 						["terraria"] = new JsonObject {
 							["command"] = python,
 							["args"] = new JsonArray("-m", "terraria_builder_mcp.server"),
+							// Reach the listener this bridge belongs to, whatever port it uses.
+							["env"] = new JsonObject { ["TERRARIA_BUILDER_PORT"] = CommandListener.Port.ToString() },
 						},
 					},
 				};
@@ -183,7 +182,6 @@ namespace TerrariaBuilder.Chat
 			var run = new Run {
 				Started = DateTime.UtcNow,
 				Resumed = session != null,
-				Log = ModContent.GetInstance<TerrariaBuilder>().Logger,
 				ShowSteps = config.ShowSteps,
 			};
 			try {
@@ -199,7 +197,7 @@ namespace TerrariaBuilder.Chat
 			run.Group = UndoStack.BeginGroup();
 			lock (Gate)
 				_current = run;
-			run.Log.Info($"Claude bridge: started {(run.Resumed ? "a follow-up" : "a new conversation")} (pid {run.Process.Id}, undo group {run.Group})");
+			Host.LogInfo($"Claude bridge: started {(run.Resumed ? "a follow-up" : "a new conversation")} (pid {run.Process.Id}, undo group {run.Group})");
 
 			run.Process.ErrorDataReceived += (_, e) => {
 				if (e.Data == null)
@@ -216,7 +214,7 @@ namespace TerrariaBuilder.Chat
 				run.Process.StandardInput.Close();
 			}
 			catch (IOException e) {
-				run.Log.Warn($"Claude bridge: couldn't send the request: {e.Message}");
+				Host.LogWarn($"Claude bridge: couldn't send the request: {e.Message}");
 			}
 
 			int minutes = Math.Clamp(config.TimeoutMinutes, 1, 30);
@@ -304,7 +302,7 @@ namespace TerrariaBuilder.Chat
 					run.Process.Kill(entireProcessTree: true);
 			}
 			catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) {
-				run.Log.Warn($"Claude bridge: couldn't stop Claude Code: {e.Message}");
+				Host.LogWarn($"Claude bridge: couldn't stop Claude Code: {e.Message}");
 			}
 		}
 
@@ -326,7 +324,7 @@ namespace TerrariaBuilder.Chat
 				run.Process.WaitForExit();
 			}
 			catch (Exception e) when (e is IOException or InvalidOperationException or ObjectDisposedException) {
-				run.Log.Warn($"Claude bridge: lost Claude Code's output: {e.Message}");
+				Host.LogWarn($"Claude bridge: lost Claude Code's output: {e.Message}");
 			}
 			Finish(run);
 		}
@@ -349,7 +347,7 @@ namespace TerrariaBuilder.Chat
 						.ToList();
 					if (extra.Count > 0 || servers.Count > 0) {
 						string what = string.Join(", ", extra.Concat(servers).Take(6));
-						run.Log.Error($"Claude bridge: Claude Code started with more than the Terraria tools: {what}");
+						Host.LogError($"Claude bridge: Claude Code started with more than the Terraria tools: {what}", null);
 						Kill(run, $"Claude Code started with tools beyond the Terraria ones ({what}), so it was stopped for safety");
 					}
 					break;
@@ -439,7 +437,7 @@ namespace TerrariaBuilder.Chat
 			}
 			run.Process.Dispose(); // after clearing _current, so Kill can't reach a disposed process
 
-			run.Log.Info($"Claude bridge: finished in {seconds:0.0} s, {run.Steps} steps, exit {exit}, " +
+			Host.LogInfo($"Claude bridge: finished in {seconds:0.0} s, {run.Steps} steps, exit {exit}, " +
 				$"result {run.ResultSubtype ?? "none"}{(run.StopReason != null ? ", stopped: " + run.StopReason : "")}");
 			if (_unloading)
 				return;
@@ -460,7 +458,7 @@ namespace TerrariaBuilder.Chat
 			else {
 				string why = LastLine(stderr) ?? $"exit code {exit}";
 				Post($"Claude Code stopped without an answer: {why}", ChatColors.Error);
-				run.Log.Warn($"Claude bridge stderr:\n{stderr}");
+				Host.LogWarn($"Claude bridge stderr:\n{stderr}");
 			}
 		}
 
@@ -586,7 +584,7 @@ namespace TerrariaBuilder.Chat
 			if (configured.Length > 0) {
 				if (File.Exists(configured))
 					return configured;
-				error = $"Claude Code wasn't found at \"{configured}\". Fix the path in Settings > Mod Configuration > Terraria Builder.";
+				error = $"Claude Code wasn't found at \"{configured}\". Fix the path in {Host.SettingsWhere}.";
 				return null;
 			}
 			string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe");
@@ -600,7 +598,7 @@ namespace TerrariaBuilder.Chat
 				}
 				catch (ArgumentException) { }
 			}
-			error = "Claude Code (claude.exe) wasn't found. Install it, or set its path in Settings > Mod Configuration > Terraria Builder.";
+			error = $"Claude Code (claude.exe) wasn't found. Install it, or set its path in {Host.SettingsWhere}.";
 			return null;
 		}
 	}

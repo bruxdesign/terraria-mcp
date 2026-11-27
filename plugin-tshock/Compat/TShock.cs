@@ -11,7 +11,9 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Map;
@@ -168,8 +170,12 @@ namespace TerrariaBuilder.Compat
 		// Runs on the server's main thread, from the plugin's tick hook (within about 1/60 s).
 		public static void RunOnMainThread(Action work) => Queue.Enqueue(work);
 
-		// A line in chat for everyone on the server. Call only on the main thread.
-		public static void Post(string text, Color color) => TSPlayer.All.SendMessage(text, color);
+		// A line in chat for everyone on the server, and in the server's console. Main thread only.
+		public static void Post(string text, Color color)
+		{
+			TSPlayer.All.SendMessage(text, color);
+			TSPlayer.Server.SendMessage(text, color);
+		}
 
 		public static void LogInfo(string message) => TShock.Log.ConsoleInfo(message);
 
@@ -178,6 +184,41 @@ namespace TerrariaBuilder.Compat
 
 		public static void LogError(string message, Exception e) =>
 			TShock.Log.ConsoleError(e == null ? message : $"{message}: {e}");
+
+		// Where an admin finds the log, and changes the /mcp bridge's settings.
+		public static string LogWhere => "the server's log (tshock\\logs)";
+		public static string SettingsWhere => $"tshock\\{SettingsFileName} (read on every request)";
+
+		private const string SettingsFileName = "TerrariaBuilder.json";
+		private static string SettingsPath => Path.Combine(TShock.SavePath, SettingsFileName);
+
+		// Read fresh for every request, so edits apply without a restart. A missing file is
+		// created with the defaults; a broken one falls back to them and says so in the log.
+		public static Chat.BridgeSettings BridgeSettings
+		{
+			get {
+				try {
+					if (!File.Exists(SettingsPath)) {
+						var defaults = new Chat.BridgeSettings();
+						File.WriteAllText(SettingsPath, JsonSerializer.Serialize(defaults, new JsonSerializerOptions { WriteIndented = true }));
+						return defaults;
+					}
+					return JsonSerializer.Deserialize<Chat.BridgeSettings>(File.ReadAllText(SettingsPath)) ?? new Chat.BridgeSettings();
+				}
+				catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) {
+					LogWarn($"Terraria Builder: couldn't read {SettingsPath}, using the defaults", e);
+					return new Chat.BridgeSettings();
+				}
+			}
+		}
+
+		// Anyone with the terrariabuilder.use permission may ask; the command checks that.
+		public static string CantAskClaudeReason => null;
+
+		// No request editor on a server: /mcp on its own shows help.
+		public static bool OpenRequestEditor(Action<string, Color> reply) => false;
+
+		public const string EditorHint = "";
 
 		// Called by the plugin.
 		internal static void OnWorldReady() => _inWorld = true;
@@ -204,7 +245,23 @@ namespace TerrariaBuilder.Compat
 				result = Bridge.CommandRouter.OnMain(() => PlayerEdit(args));
 				return true;
 			}
+			if (Testing && cmd == "test_console") {
+				result = TypeIntoConsole(args);
+				return true;
+			}
 			return false;
+		}
+
+		// Types a line into the server console, e.g. {"text": "/mcp status"}. Replies go to the
+		// console (the server's log).
+		private static Bridge.CommandResult TypeIntoConsole(Bridge.Args args)
+		{
+			string text = args.Str("text");
+			if (args.Failed)
+				return Bridge.CommandResult.Fail(args.Error);
+			return Commands.HandleCommand(TSPlayer.Server, text)
+				? Bridge.CommandResult.Success("sent")
+				: Bridge.CommandResult.Fail("TShock didn't take that as a command");
 		}
 
 		// Changes one tile the way another player would: no undo step, no safety checks.

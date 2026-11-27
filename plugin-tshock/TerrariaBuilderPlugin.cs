@@ -4,16 +4,24 @@ using Terraria;
 using TerrariaApi.Server;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Building;
+using TerrariaBuilder.Chat;
 using TerrariaBuilder.Compat;
 using TerrariaBuilder.World;
+using TShockAPI;
 
 namespace TerrariaBuilder
 {
-	// The plugin's entry point. It owns the command listener's lifetime and feeds the
-	// main-thread queue from the server's update loop.
+	// The plugin's entry point. It owns the command listener's lifetime, feeds the main-thread
+	// queue from the server's tick, and adds the /mcp command.
 	[ApiVersion(2, 1)]
 	public class TerrariaBuilderPlugin : TerrariaPlugin
 	{
+		// The permission /mcp needs. The server console has every permission; give it to a
+		// group with /group addperm <group> terrariabuilder.use.
+		public const string UsePermission = "terrariabuilder.use";
+
+		private Command _mcp;
+
 		public override string Name => "Terraria Builder";
 		public override string Author => "bruxdesign";
 		public override string Description => "Lets Claude build in the world through the Terraria Builder MCP server.";
@@ -31,6 +39,9 @@ namespace TerrariaBuilder
 			// software runs every tick either way, on the main thread.
 			Main.OnTickForThirdPartySoftwareOnly += OnTick;
 
+			_mcp = new Command(UsePermission, OnMcp, "mcp") { HelpText = "Ask Claude to build something. " + McpChat.Usage };
+			Commands.ChatCommands.Add(_mcp);
+
 			// Commands answer "not in a world" until the world has loaded.
 			CommandListener.Start(ListenerPort());
 		}
@@ -40,6 +51,9 @@ namespace TerrariaBuilder
 			if (disposing) {
 				ServerApi.Hooks.GamePostInitialize.Deregister(this, OnWorldReady);
 				Main.OnTickForThirdPartySoftwareOnly -= OnTick;
+				Commands.ChatCommands.Remove(_mcp);
+				// Nothing from a Claude run may outlive the plugin.
+				ClaudeBridge.Unload();
 				CommandListener.Stop();
 				Host.OnWorldClosed();
 				// Undo history belongs to one world: never write snapshots into another.
@@ -47,6 +61,16 @@ namespace TerrariaBuilder
 				Names.Reset();
 			}
 			base.Dispose(disposing);
+		}
+
+		// /mcp from a player's chat or the server console. TShock may call this off the main
+		// thread (console input has its own), so the work is handed to the main thread.
+		private static void OnMcp(CommandArgs e)
+		{
+			string[] args = e.Parameters.ToArray();
+			TSPlayer who = e.Player;
+			string asker = who == TSPlayer.Server ? "The server" : who.Name;
+			Host.RunOnMainThread(() => McpChat.Handle(args, (text, color) => who.SendMessage(text, color), asker));
 		}
 
 		private static void OnWorldReady(EventArgs _) => Host.OnWorldReady();

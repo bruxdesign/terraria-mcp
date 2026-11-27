@@ -67,7 +67,20 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - `/mcp undo` stops at the first refused step and says why, as it already did for chest and sign refusals.
   - **Test helper:** with `TERRARIA_BUILDER_TEST=1`, the plugin has a `test_player_edit` listener command that changes a tile like another player would (no undo step, no checks). Without the variable it doesn't exist.
 
-  **Not yet checked:** doors and gates opening or closing (no way to switch one without a player yet). `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
+  **Not yet checked:** doors and gates opening or closing (no way to switch one without a player yet).
+- **T6, first part: `/mcp` from the server console, done (Nov 26), branch `tshock/port`.** Typed into the test server's console with no player on:
+  - `/mcp ping`, `status`, `undo` (with nothing to undo), `stop`, and `/mcp` on its own (shows help) all answer in the console.
+  - **A real request:** "build a small stone brick hut with a wooden door and a torch inside, standing on the ground between x 3150 and 3170". Claude Code started, read the area, built (155 tiles), checked it with a picture and `check_housing` (valid), and replied, all in 40 s and 5 steps. The progress lines and the answer appeared in the console. `/mcp undo` from the console then took the whole request back.
+
+  What's in it:
+  - **`Chat/McpChat.cs` (shared)** holds what each `/mcp` does, taken from the mod's `McpCommand`, which is now a thin wrapper. The plugin adds a TShock `/mcp` command that needs the `terrariabuilder.use` permission (the console has every permission) and hands each call to the main thread, because TShock runs console commands on their own thread.
+  - **`Chat/ClaudeBridge.cs` and `AskClaude.cs` are shared.** Settings come from `Host.BridgeSettings`, a plain `Chat/BridgeSettings.cs`. The mod fills it from its Mod Configuration (`BridgeConfig.ToSettings()`); the plugin reads `tshock\TerrariaBuilder.json`, created with the defaults on first use and read fresh for every request. Logging goes through `Host`.
+  - **The MCP config Claude Code gets now sets `TERRARIA_BUILDER_PORT`** to the listener's port, so Claude's tools reach the listener that started them, whatever its port.
+  - **Chat output** goes to every player and to the console. The echo names who asked ("The server asked Claude: ...", a player's name on a server, "You" in the mod).
+  - **The system prompt** now says that with no game context (nobody in the world, as from the console) Claude builds where the request says.
+  - **Test helper:** with `TERRARIA_BUILDER_TEST=1`, `test_console` types a line into the server console.
+
+  **Still to do for T6:** players typing `/mcp` in chat (needs a player), one conversation per player (decided: per player), and a "builders" group for the permission. **In the mod,** `/mcp` now goes through the shared code: it compiles but hasn't been tried in game yet. `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
 
 ## The goal
 
