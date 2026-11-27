@@ -42,8 +42,12 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - **Vanilla 1.4.5 differs from tModLoader's 1.4.4 in three more places,** now behind Compat helpers on both sides: dropped items are `WorldItem` (removed with `TurnToAirAndSync`, which also tells players), map colours take the tile's position, and housing's `RoomNeeds` takes no NPC with the furniture lists stored as flags.
   - **Shared-file changes:** `Host.InWorld` replaces `Main.gameMenu` (a server has no menu). With no player, the body checks use an empty rectangle and `get_context` says so. The listener logs through `Host`. The request editor's test commands moved from `CommandRouter` to `UI/EditorCommands.cs` (tModLoader only), reached through `HostCommands`. `Tiles.ObjectData`, `Tiles.MapColor`, `DroppedItems` and `Housing` were added to Compat.
 
+  **The tModLoader suite passes again on these shared changes** (rerun Nov 26, mod built from this branch):
+  - `smoke_test.py` all OK; `test_phase3.py` 15/16; `test_phase4.py` 18/18; `test_phase5.py` 16/16; `test_phase7.py` 14/14; `test_roofs_ropes.py` 12/12; `test_wiring_w1.py` 12/12; `test_wiring_w3.py` 22/22; `test_wiring_w4.py` 11/11; `test_wiring_w5.py` 17/17; `build_7seg.py` 10/10 digits.
+  - Phase 3's one failure was the sign at spawn again (see the T1 testing notes). The same check, run by hand on two body tiles away from the sign, refused both as "inside the player".
+  - The request editor's `editor_state` command still answers through its new route (`HostCommands`).
+
   **Not yet checked:**
-  - **The tModLoader suite hasn't been rerun since these shared changes.** They're meant to change nothing in the mod, and the mod compiles, but run the full suite in tModLoader before merging.
   - **No player has joined the server.** Steam's Terraria is 1.4.6 now and can't join a 1.4.5.8 server, so T3 onwards needs either an older PC client or TShock's 1.4.6 release.
 
   Notes for testing:
