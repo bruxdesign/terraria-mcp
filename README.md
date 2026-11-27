@@ -142,6 +142,39 @@ You'll need:
 
 Each `/mcp` request uses your Claude plan's usage, just like a chat would.
 
+## Hosting for friends on a server (work in progress)
+
+Terraria 1.4.6 added crossplay, but only for the unmodded game: console players can't run tModLoader or join a tModLoader world. So there's a second version of the builder: a plugin for **TShock**, a server for the unmodded game that runs plugins. You host the world on your PC, friends join it (PC, mobile, and PlayStation or Xbox), and anyone you allow types `/mcp` in chat. Claude Code and the MCP server run on your PC, as with the mod. The plugin shares the mod's building code; see `TShock Port Plan.md` for the details and progress.
+
+> **Not ready to play yet.**
+> - **No release yet:** TShock has no release for Terraria 1.4.6 yet, and the current Terraria can't join an older server.
+> - **Your screen doesn't update yet:** builds don't reach players who are already connected; that's the next step.
+> - **What does work:** building from the server's console (`/mcp ...`) and from an AI app on your PC.
+>
+> **Some players can't join a server you host:**
+> - **Switch players** can't join privately hosted servers at all.
+> - **PlayStation and Xbox players** need their online subscription to join over the internet.
+
+**What's the same as the mod:** the tools, the safety rules, undo, and `/mcp` with its subcommands.
+
+**What's different:**
+- **No request editor:** a server can't add on-screen UI, so `/mcp` on its own shows help.
+- **Who may ask:** `/mcp` needs the `terrariabuilder.use` permission. The server console has it; give it to a group of friends with `/group addperm <group> terrariabuilder.use`.
+- **Safer undo:** undo is refused when anyone changed blocks, walls, paint or wiring in a build's area since Claude built it, because undoing would wipe their work out too. Grass spreading, plants growing and doors opening don't count.
+- **Settings** live in `tshock\TerrariaBuilder.json` in the server's folder, created with the defaults the first time someone uses `/mcp`. They're read on every request, so edits apply without a restart.
+
+**Setup (Windows), for trying it out:**
+1. **TShock:** download the Windows release from [TShock's releases](https://github.com/Pryaxis/TShock/releases) and unpack it. TShock needs the **.NET 9** runtime, and building the plugin needs the .NET 9 SDK.
+2. **Plugin:** build it against your TShock folder and copy it into the server's `ServerPlugins` folder:
+   ```powershell
+   dotnet build plugin-tshock /p:TShockPath=<tshock folder>
+   Copy-Item plugin-tshock\bin\Debug\net9.0\TerrariaBuilder.TShock.dll <tshock folder>\ServerPlugins\
+   ```
+3. **Run the server:** `TShock.Server.exe -world <path to .wld>`. To try it on your own PC only, add `-ip 127.0.0.1`.
+4. **MCP server and Claude Code:** the same as steps 2 to 4 above.
+   - The plugin listens on the same port as the mod (47821). To run both at once, start the server with the environment variable `TERRARIA_BUILDER_PORT` set to another port.
+   - Give your AI app's MCP server the same variable, under `"env"` in its settings. `/mcp` passes it on by itself.
+
 ## Tests
 
 **With the game running** and a world loaded, run from `mcp-server`:
@@ -154,6 +187,8 @@ Each test builds near the player, checks the result and undoes what it built. Th
 - housing and furniture;
 - roofs and ropes;
 - each wiring step.
+
+**On a TShock server,** `test_tshock_undo.py` checks the safer undo. It needs no player. Start the server with `TERRARIA_BUILDER_TEST=1`, which adds a test-only command that edits tiles like another player would, then run the script with `TERRARIA_BUILDER_PORT` set to the server's port.
 
 **The editor's unit tests** don't need the game:
 
