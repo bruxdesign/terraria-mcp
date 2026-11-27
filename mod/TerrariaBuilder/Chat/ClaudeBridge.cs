@@ -53,7 +53,9 @@ namespace TerrariaBuilder.Chat
 			"between floors, light inside, and symmetry where it suits. " +
 			(string.IsNullOrWhiteSpace(style) ? "" : $"Unless the player asks for something else, build in this style: {style.Trim()}") +
 			"\n\n" +
-			"Your reply: 1 to 3 short sentences of plain text. No markdown, no lists, no headings. Say what " +
+			"If the player asks for items (coins, weapons, materials...), give_items can hand them over if they've switched " +
+			"it on; if it's off, tell them where to switch it on. Don't give items nobody asked for.\n\n" +
+			"Your reply:1 to 3 short sentences of plain text. No markdown, no lists, no headings. Say what " +
 			"you built and where (e.g. \"just to your right\"), and mention anything that didn't work. " +
 			"The player can type /mcp undo to take back everything from this request.";
 

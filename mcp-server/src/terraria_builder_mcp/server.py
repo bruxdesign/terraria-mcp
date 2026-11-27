@@ -65,6 +65,11 @@ Building:
   3-tall gap with a block above and below. check_housing says whether a room is valid and why not.
 - After building, check your work: read_area with layers ["tiles", "walls", "slopes", "paint"],
   render_area to see it, and check_housing for rooms meant for NPCs.
+
+Items:
+- give_items hands the player items (coins, weapons, materials...), but only when the player
+  asks, and only if they've switched it on in Mod Configuration. Find exact names with
+  lookup_items kind="item". Gifts can't be undone.
 """
 
 mcp = FastMCP("terraria-builder", instructions=INSTRUCTIONS)
@@ -138,10 +143,12 @@ def render_area(x: int, y: int, width: int, height: int, scale: int | None = Non
 @mcp.tool()
 def lookup_items(
     query: str,
-    kind: Literal["any", "block", "wall", "furniture", "wiring"] = "any",
+    kind: Literal["any", "block", "wall", "furniture", "wiring", "item"] = "any",
     limit: int = 20,
 ):
     """Search placeable items by in-game name, e.g. "brick", "dynasty", "glass wall", "logic gate".
+
+    kind="item" searches every item instead (weapons, tools, coins...), for give_items.
 
     Each match says what it places: a block, platform, rope, wall, furniture or wiring
     component (with its size in tiles and what it needs). Wiring components (switches, levers,
@@ -498,6 +505,27 @@ def undo_last():
     protected object was added or removed in that area since the build.
     """
     return call("undo_last")
+
+
+class Gift(BaseModel):
+    """One kind of item to give."""
+
+    item: str | int = Field(description='Item name ("Platinum Coin", "Copper Shortsword") or item ID.')
+    amount: int = Field(default=1, ge=1, le=9999, description="How many, 1 to 9999.")
+
+
+@mcp.tool()
+def give_items(items: list[Gift]):
+    """Give the player items, coins included (a cheat the player switches on in Mod Configuration).
+
+    Only when the player asks for items. Up to 10 kinds per call, 9999 of each, and at most 50
+    inventory slots' worth (items that don't stack take a slot each). Coins: Copper, Silver,
+    Gold and Platinum Coin (100 of each make one of the next). Use lookup_items with
+    kind="item" to find exact names. The items appear at the player and are picked up; if the
+    inventory is full, they land at the player's feet. Refused while the player hasn't switched
+    it on. Gifts can't be undone, so say so if it matters.
+    """
+    return call("give_items", {"items": [g.model_dump() for g in items]})
 
 
 @mcp.tool()

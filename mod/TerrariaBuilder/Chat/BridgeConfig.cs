@@ -39,5 +39,9 @@ namespace TerrariaBuilder.Chat
 		[Range(1, 30)]
 		[DefaultValue(10)]
 		public int TimeoutMinutes;
+
+		// give_items: off unless the player turns it on, since it's a cheat and can't be undone.
+		[DefaultValue(false)]
+		public bool AllowGiveItems;
 	}
 }
