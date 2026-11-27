@@ -38,5 +38,10 @@ Configs: {
 			Label: Time limit (minutes)
 			Tooltip: Stop a request that runs longer than this.
 		}
+
+		AllowGiveItems: {
+			Label: Let Claude give items (cheat)
+			Tooltip: Claude can hand you any item when you ask, coins included, up to 10 kinds and 9,999 of each per request. Gifts can't be undone. Applies to /mcp and to AI apps using the MCP server.
+		}
 	}
 }
