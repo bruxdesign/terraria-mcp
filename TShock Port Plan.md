@@ -80,7 +80,12 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - **The system prompt** now says that with no game context (nobody in the world, as from the console) Claude builds where the request says.
   - **Test helper:** with `TERRARIA_BUILDER_TEST=1`, `test_console` types a line into the server console.
 
-  **Still to do for T6:** players typing `/mcp` in chat (needs a player), one conversation per player (decided: per player), and a "builders" group for the permission. **In the mod,** `/mcp` now goes through the shared code: it compiles but hasn't been tried in game yet. `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
+  **Checked in the mod (Nov 26),** built from this branch, typed in game chat:
+  - `/mcp status` answers, and `/mcp` on its own opens the request editor.
+  - "build a small wooden shed just to my left": Claude built it in 34 s and 7 steps (2 builds).
+  - `/mcp undo` took back both builds; the picture afterwards shows the ground as it was.
+
+  **Still to do for T6:** players typing `/mcp` in chat on a server (needs a player), one conversation per player (decided: per player), and a "builders" group for the permission. `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
 
 ## The goal
 
