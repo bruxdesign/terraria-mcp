@@ -172,11 +172,17 @@ namespace TerrariaBuilder.Compat
 		public const string EditorHint = "   (/mcp alone opens a bigger text box)";
 	}
 
-	// Listener commands only this host has: here, the request editor's test commands.
+	// Listener commands only this host has: give_items, and the request editor's test commands.
 	internal static class HostCommands
 	{
 		// False if this host has no such command.
-		public static bool TryHandle(string cmd, Bridge.Args args, out Bridge.CommandResult result) =>
-			UI.EditorCommands.TryHandle(cmd, args, out result);
+		public static bool TryHandle(string cmd, Bridge.Args args, out Bridge.CommandResult result)
+		{
+			if (cmd == "give_items") {
+				result = Commands.GiveItems.Run(args);
+				return true;
+			}
+			return UI.EditorCommands.TryHandle(cmd, args, out result);
+		}
 	}
 }

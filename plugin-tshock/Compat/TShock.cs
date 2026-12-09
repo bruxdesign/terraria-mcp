@@ -290,6 +290,10 @@ namespace TerrariaBuilder.Compat
 		public static bool TryHandle(string cmd, Bridge.Args args, out Bridge.CommandResult result)
 		{
 			result = default;
+			if (cmd == "give_items") {
+				result = Bridge.CommandResult.Fail("giving items only works in the single-player mod for now, not on a server");
+				return true;
+			}
 			if (Testing && cmd == "test_player_edit") {
 				result = Bridge.CommandRouter.OnMain(() => PlayerEdit(args));
 				return true;

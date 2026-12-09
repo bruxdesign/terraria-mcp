@@ -23,6 +23,7 @@ namespace TerrariaBuilder.World
 		private static Dictionary<string, ItemInfo> _blockItems;
 		private static Dictionary<string, ItemInfo> _wallItems;
 		private static Dictionary<string, ItemInfo> _furnitureItems;
+		private static Dictionary<string, ItemInfo> _anyItems;
 
 		public static void Reset()
 		{
@@ -32,6 +33,7 @@ namespace TerrariaBuilder.World
 			_blockItems = null;
 			_wallItems = null;
 			_furnitureItems = null;
+			_anyItems = null;
 		}
 
 		// A block or platform that can be placed one tile at a time.
@@ -89,6 +91,30 @@ namespace TerrariaBuilder.World
 				return false;
 			}
 			return true;
+		}
+
+		// ---------- any item (give_items) ----------
+
+		public static bool TryResolveItem(JsonNode node, out ItemInfo item, out string error)
+		{
+			EnsureItems();
+			item = null;
+			if (!TryGetText(node, "item", out string text, out int? id, out error))
+				return false;
+
+			if (id.HasValue) {
+				item = _items.FirstOrDefault(i => i.Id == id.Value);
+				if (item == null) {
+					error = $"item ID {id.Value} doesn't exist";
+					return false;
+				}
+				return true;
+			}
+			string key = Normalize(text);
+			if (_anyItems.TryGetValue(key, out item))
+				return true;
+			error = NotFound("item", text, key, _items.Select(i => (i.Key, Label: i.Name)));
+			return false;
 		}
 
 		// ---------- furniture ----------
@@ -223,6 +249,7 @@ namespace TerrariaBuilder.World
 			var blockItems = new Dictionary<string, ItemInfo>();
 			var wallItems = new Dictionary<string, ItemInfo>();
 			var furnitureItems = new Dictionary<string, ItemInfo>();
+			var anyItems = new Dictionary<string, ItemInfo>();
 
 			for (int i = 1; i < Host.ItemCount; i++) {
 				if (!ContentSamples.ItemsByType.TryGetValue(i, out Item sample))
@@ -233,6 +260,7 @@ namespace TerrariaBuilder.World
 
 				var info = new ItemInfo(i, name, Normalize(name), sample.createTile, sample.placeStyle, sample.createWall);
 				items.Add(info);
+				anyItems.TryAdd(info.Key, info);
 				if (IsTilePlaceable(info.Tile))
 					blockItems.TryAdd(info.Key, info);
 				else if (info.Tile >= 0)
@@ -245,6 +273,7 @@ namespace TerrariaBuilder.World
 			_blockItems = blockItems;
 			_wallItems = wallItems;
 			_furnitureItems = furnitureItems;
+			_anyItems = anyItems;
 		}
 
 		private static bool TryGetText(JsonNode node, string kind, out string text, out int? id, out string error)

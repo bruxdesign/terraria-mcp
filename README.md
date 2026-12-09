@@ -89,6 +89,7 @@ Claude desktop app ──MCP (stdio)──> mcp-server (Python) ──TCP 127.0.
 | `check_housing` | Checks whether a room is valid NPC housing, and why not. |
 | `undo_last` | Undoes the most recent build or test exactly. |
 | `say` | Posts a message in game chat. |
+| `give_items` | Gives you items when you ask, coins included: a cheat, off until you switch it on, and gifts can't be undone. `lookup_items` with kind `item` finds any item's name. |
 
 ### Safety rules
 
@@ -109,7 +110,8 @@ Claude desktop app ──MCP (stdio)──> mcp-server (Python) ──TCP 127.0.
 - the Claude Code path and the MCP server's Python;
 - the model and the effort (medium by default);
 - the default building style;
-- the step lines and the time limit.
+- the step lines and the time limit;
+- **Let Claude give items (cheat):** off by default. When on, Claude can hand you up to 10 kinds of item per request, 9,999 of each (at most 50 inventory slots' worth). This applies to `/mcp` and to AI apps alike.
 
 ## Setup (Windows)
 
