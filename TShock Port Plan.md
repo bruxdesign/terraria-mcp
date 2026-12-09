@@ -116,6 +116,16 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - **TShock never logs the leave** ("has left" / "disconnected"). TSAPI's `RemoteClient_Reset` hook (`ServerHooks.cs`) only raises `ServerLeave` when `client.IsActive` is still true, and on 1.4.6's GNS connections it seems to be false by then, so TShock's leave handler never runs and keeps a stale `TSPlayer` in the slot. A tester already reported the missing "has left" on the pull request (see Risks).
 
   **Not yet checked:** `/mcp undo` from a console, which console it was (PlayStation or Xbox), a console and a PC player together, and a friend joining over the internet.
+- **T5: done (Dec 9), branch `tshock/port`.** `trigger` works on the server, so Claude can test the circuits it builds there. Checked in game on the 1.4.6.2 test server: `build_7seg.py` built the 7-segment display (74 x 28, logic gates) next to a PC player and stepped through all 10 digits with `trigger`, every one right, and the player saw each digit change on screen. All 18 test presses were undone.
+
+  What changed, all in `Trigger.cs`:
+  - **No single-player refusal.**
+  - **It keeps clear of every player:** an actuated block that would turn solid inside anyone is refused, naming who (`TileRect.OfEveryone()`, as builds do since T4).
+  - **Players see the result:** after a trigger that changed something, `Host.SyncArea` sends the circuit's area again to every player, like a build. Undoing a trigger already did (T4).
+
+  Tests: the new `test_tshock_trigger.py` (no player needed) builds a small rig, flips its switches (a torch, three actuated bricks), undoes everything and checks the area is exactly as before: 15/15. `test_tshock_undo.py` still passes 12/12. `build_7seg.py slow` pauses 2 s on each digit so it can be watched in game. The mod compiles (0 errors, 0 warnings); its tests weren't rerun.
+
+  **Not yet checked:** a player flipping the display's switches by hand (the game's own path, not Claude's), timers (they keep switching after the trigger, through the game's own syncing), and the actuated-block refusal with a player standing in a gate.
 
 ## The goal
 

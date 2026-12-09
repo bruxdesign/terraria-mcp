@@ -148,7 +148,7 @@ Terraria 1.4.6 added crossplay, but only for the unmodded game: console players 
 
 > **Not ready to play yet.**
 > - **No release yet:** TShock has no release for Terraria 1.4.6 yet, and the current Terraria can't join an older server. A test build from TShock's open 1.4.6 pull request works (see `TShock Port Plan.md`), but it isn't ready to hand to friends.
-> - **What does work, on that test build:** joining from PC Terraria 1.4.6.2, typing `/mcp` requests in chat, watching builds appear, and `/mcp undo`. Building from the server's console and from an AI app on your PC works too.
+> - **What does work, on that test build:** joining from PC Terraria 1.4.6.2, typing `/mcp` requests in chat, watching builds appear, `/mcp undo`, and Claude testing the circuits it wires up. Building from the server's console and from an AI app on your PC works too.
 > - **A console tried it too:** a console on the same wifi joined with Crossplay on and built a fortress with `/mcp` from its chat. It got dropped from the server twice, for no reason found yet.
 > - **Not tried yet:** `/mcp undo` from a console, several players at once, and friends joining over the internet.
 >

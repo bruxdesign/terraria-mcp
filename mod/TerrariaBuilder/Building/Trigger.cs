@@ -17,10 +17,11 @@ namespace TerrariaBuilder.Building
 	// Before anything happens, the circuit is traced: every wire colour on the input, tile to tile,
 	// and through logic gates (a lamp on the circuit can make its gate signal the gate's own wires,
 	// so those count too). It's refused if the circuit reaches anything whose effect undo can't
-	// take back or that could hurt the player (traps, explosives, statues, teleporters, pumps...),
-	// if an actuated block would turn solid inside the player, or if it's too big to snapshot.
+	// take back or that could hurt a player (traps, explosives, statues, teleporters, pumps...),
+	// if an actuated block would turn solid inside any player, or if it's too big to snapshot.
 	// Then: snapshot of the circuit's area, the game's own Wiring.HitSwitch, and a moment later a
-	// tile-by-tile comparison.
+	// tile-by-tile comparison. On a server the circuit's area is then sent again to every player
+	// (Host.SyncArea), like a build, so they see the switched doors, lamps and blocks.
 	internal static class Trigger
 	{
 		private static readonly HashSet<int> Inputs = new() {
@@ -79,10 +80,6 @@ namespace TerrariaBuilder.Building
 				why = WorldQuery.NotInWorld;
 				return null;
 			}
-			if (!Host.IsSinglePlayer) {
-				why = "triggering only works in single-player";
-				return null;
-			}
 			if (!WorldGen.InWorld(x, y, 2)) {
 				why = "that point is outside the world";
 				return null;
@@ -104,7 +101,7 @@ namespace TerrariaBuilder.Building
 				return null;
 
 			// Refusals.
-			TileRect body = TileRect.OfBuilder();
+			var bodies = TileRect.OfEveryone();
 			int minX = x, minY = y, maxX = x, maxY = y;
 			foreach (long k in reached) {
 				int i = (int)(k >> 32), j = (int)k;
@@ -112,12 +109,16 @@ namespace TerrariaBuilder.Building
 				minY = System.Math.Min(minY, j); maxY = System.Math.Max(maxY, j);
 				GameTile r = Tiles.At(i, j);
 				if (r.HasTile && Dangerous.TryGetValue(r.TileType, out string what)) {
-					why = $"refused, nothing changed: the circuit reaches {what} at ({i}, {j}). Effects like that can't be undone or could hurt the player, so trigger it in game yourself, or rewire it to test without it";
+					why = $"refused, nothing changed: the circuit reaches {what} at ({i}, {j}). Effects like that can't be undone or could hurt a player, so trigger it in game yourself, or rewire it to test without it";
 					return null;
 				}
-				if (r.HasTile && r.HasActuator && r.IsActuated && body.Contains(i, j)) {
-					why = $"refused, nothing changed: an actuated block at ({i}, {j}) would turn solid inside the player; ask them to step away";
-					return null;
+				if (r.HasTile && r.HasActuator && r.IsActuated) {
+					foreach ((TileRect body, string who) in bodies) {
+						if (body.Contains(i, j)) {
+							why = $"refused, nothing changed: an actuated block at ({i}, {j}) would turn solid inside {who}; ask them to step away";
+							return null;
+						}
+					}
 				}
 			}
 			if (!TileRect.TryClipToWorld(minX - 2, minY - 2, maxX - minX + 5, maxY - minY + 5, out TileRect region))
@@ -241,8 +242,10 @@ namespace TerrariaBuilder.Building
 				changes.Add(new JsonObject { ["x"] = g.X, ["y"] = g.Y, ["change"] = g.Text });
 
 			object undoId = null;
-			if (changedTiles > 0)
+			if (changedTiles > 0) {
 				undoId = UndoStack.Push(s.Snapshot, changedTiles);
+				Host.SyncArea(r);
+			}
 
 			return CommandResult.Success(new JsonObject {
 				["triggered"] = s.Input,
