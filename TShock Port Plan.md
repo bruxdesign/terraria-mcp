@@ -105,6 +105,17 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - **A player who joins after a build** (should get the finished build from the normal join).
   - **Liquids and logic sensors** reaching players (they ride in the same sections, but no test placed them with a player on).
   - **Builds near the edge of what's on a player's screen,** and whether big builds over several sections arrive in one go.
+- **T7, first try: a console player built with `/mcp` (Dec 9).** A console on the home wifi joined the 1.4.6.2 test server (started with `start-146.ps1 -Lan`, at the PC's wifi address, port 7777) with Crossplay on. It came in as a guest from `192.168.50.98`, a different subnet from the PC's `192.168.1.141` that the router passes between. No plugin or server changes were needed.
+  - **`/mcp ping`** from console chat ran, and the reply showed on the console.
+  - **"please make a modest fortress with some defense to the left"** from console chat built a gray-brick fortress with towers and dart traps on pressure plates (206 s, 17 steps), and the console player saw it appear live (T4) and got the summary in chat.
+  - **Slash commands from console chat** reach TShock like a PC player's.
+  - **The server said** "Automatic port forwarding failed for this crossplay session. The host requires a router with UPnP enabled." That doesn't matter on the same wifi; friends joining over the internet will need UPnP or a forwarded port 7777 (UDP).
+
+  **Problems seen:**
+  - **The console dropped twice, without a reason in the log:** once about 2 minutes after joining (after a ping), once about 5 minutes after (a minute after the fortress finished). The only sign is the vanilla "last player left" world save; the server kept running. Not yet known whether the console showed a message, or whether it's the network, the console or the pull requests.
+  - **TShock never logs the leave** ("has left" / "disconnected"). TSAPI's `RemoteClient_Reset` hook (`ServerHooks.cs`) only raises `ServerLeave` when `client.IsActive` is still true, and on 1.4.6's GNS connections it seems to be false by then, so TShock's leave handler never runs and keeps a stale `TSPlayer` in the slot. A tester already reported the missing "has left" on the pull request (see Risks).
+
+  **Not yet checked:** `/mcp undo` from a console, which console it was (PlayStation or Xbox), a console and a PC player together, and a friend joining over the internet.
 
 ## The goal
 
