@@ -97,6 +97,8 @@ namespace TerrariaBuilder.Building
 			}
 
 			int itemsRemoved = sweep.End(region);
+			if (changed > 0)
+				Host.SyncArea(region);
 
 			var result = new JsonObject {
 				["changed"] = changed,
@@ -122,7 +124,7 @@ namespace TerrariaBuilder.Building
 		private static string SafetyCheck(List<EditOp> ops, TileRect bounds)
 		{
 			Dictionary<long, string> guarded = Protection.Scan(Expand(bounds, 1));
-			TileRect body = TileRect.OfBuilder();
+			List<(TileRect Body, string Who)> bodies = TileRect.OfEveryone();
 			var problems = new List<string>();
 			var seen = new HashSet<long>();
 
@@ -153,8 +155,12 @@ namespace TerrariaBuilder.Building
 					}
 				}
 
-				if (op.Kind == OpKind.PlaceBlock && body.Contains(op.X, op.Y) && Main.tileSolid[op.Type] && !Main.tileSolidTop[op.Type])
-					Report(op.X, op.Y, $"({op.X}, {op.Y}) is inside the player (body covers x {body.Left}-{body.Right}, y {body.Top}-{body.Bottom})");
+				if (op.Kind == OpKind.PlaceBlock && Main.tileSolid[op.Type] && !Main.tileSolidTop[op.Type]) {
+					foreach ((TileRect body, string who) in bodies) {
+						if (body.Contains(op.X, op.Y))
+							Report(op.X, op.Y, $"({op.X}, {op.Y}) is inside {who} (body covers x {body.Left}-{body.Right}, y {body.Top}-{body.Bottom})");
+					}
+				}
 
 				if (op.Kind == OpKind.PlaceObject) {
 					TileRect fp = op.Footprint;
@@ -165,8 +171,10 @@ namespace TerrariaBuilder.Building
 						}
 					}
 					// Closed doors and similar furniture are solid.
-					if (Main.tileSolid[op.Type] && fp.Intersects(body))
-						Report(op.X, op.Y, $"the {WorldQuery.TileName(op.Type)} at ({op.X}, {op.Y}) would be inside the player");
+					foreach ((TileRect body, string who) in bodies) {
+						if (Main.tileSolid[op.Type] && fp.Intersects(body))
+							Report(op.X, op.Y, $"the {WorldQuery.TileName(op.Type)} at ({op.X}, {op.Y}) would be inside {who}");
+					}
 				}
 
 				if (problems.Count >= MaxReported)
@@ -174,7 +182,7 @@ namespace TerrariaBuilder.Building
 			}
 
 			if (problems.Count < MaxReported)
-				CheckLiquids(ops, body, Report);
+				CheckLiquids(ops, bodies, Report);
 
 			if (problems.Count == 0)
 				return null;
@@ -186,8 +194,8 @@ namespace TerrariaBuilder.Building
 		// may let liquid run off: new liquid must be held in on the left, right and below (by full
 		// blocks or more of the same liquid), and a block holding liquid back can't be opened up.
 		// Different liquids may not touch (they'd turn into obsidian, honey blocks...), and lava
-		// stays at least 3 tiles from the player.
-		private static void CheckLiquids(List<EditOp> ops, TileRect body, Action<int, int, string> report)
+		// stays at least 3 tiles from every player.
+		private static void CheckLiquids(List<EditOp> ops, List<(TileRect Body, string Who)> bodies, Action<int, int, string> report)
 		{
 			var solidAfter = new Dictionary<long, bool>();
 			var cleared = new HashSet<long>();
@@ -259,8 +267,17 @@ namespace TerrariaBuilder.Building
 			foreach (var (k, type) in added) {
 				int x = (int)(k >> 32), y = (int)k;
 				string name = WorldQuery.LiquidName(type);
-				if (type == LiquidID.Lava && x >= body.Left - 3 && x <= body.Right + 3 && y >= body.Top - 3 && y <= body.Bottom + 3) {
-					report(x, y, $"lava at ({x}, {y}) would be within 3 tiles of the player");
+				string nearLava = null;
+				if (type == LiquidID.Lava) {
+					foreach ((TileRect body, string who) in bodies) {
+						if (x >= body.Left - 3 && x <= body.Right + 3 && y >= body.Top - 3 && y <= body.Bottom + 3) {
+							nearLava = who;
+							break;
+						}
+					}
+				}
+				if (nearLava != null) {
+					report(x, y, $"lava at ({x}, {y}) would be within 3 tiles of {nearLava}");
 					continue;
 				}
 				if (Solid(x, y)) {
@@ -510,13 +527,16 @@ namespace TerrariaBuilder.Building
 					$"({examples}{(changedCount > changed.Count ? "; ..." : "")}). Someone else may have built or mined there, and undoing would wipe their changes out too, so undo is refused.");
 			}
 
-			// Only a problem where a solid block would appear in open space the player is in;
+			// Only a problem where a solid block would appear in open space a player is in;
 			// a block that's there now and was there before doesn't move.
-			TileRect body = TileRect.OfBuilder();
-			for (int y = body.Top; y <= body.Bottom; y++) {
-				for (int x = body.Left; x <= body.Right; x++) {
-					if (s.WasSolidAt(x, y) && !IsSolid(Tiles.At(x, y)))
-						return CommandResult.Fail($"you're standing where blocks would come back (around {x}, {y}); step out of the build area and try again.");
+			foreach ((TileRect body, string who) in TileRect.OfEveryone()) {
+				for (int y = body.Top; y <= body.Bottom; y++) {
+					for (int x = body.Left; x <= body.Right; x++) {
+						if (s.WasSolidAt(x, y) && !IsSolid(Tiles.At(x, y)))
+							return CommandResult.Fail(Host.IsSinglePlayer
+								? $"you're standing where blocks would come back (around {x}, {y}); step out of the build area and try again."
+								: $"{who} is standing where blocks would come back (around {x}, {y}); they need to step out of the build area first.");
+					}
 				}
 			}
 
@@ -524,6 +544,7 @@ namespace TerrariaBuilder.Building
 			s.Restore();
 			(int sensorsRemoved, int sensorsCreated) = Sensors.Reconcile(s.Area);
 			int itemsRemoved = sweep.End(s.Area);
+			Host.SyncArea(s.Area);
 			UndoStack.Pop();
 
 			return CommandResult.Success(new JsonObject {

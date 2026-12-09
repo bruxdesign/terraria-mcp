@@ -10,6 +10,7 @@
 global using GameTile = Terraria.Tile;
 
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.ID;
@@ -95,6 +96,13 @@ namespace TerrariaBuilder.Compat
 	{
 		// The player a request builds around and keeps clear of. In single player, always you.
 		public static Player Builder => Main.LocalPlayer;
+
+		// Every player in the world, for the "inside a player" checks, with how messages name
+		// them. In single player, only you.
+		public static IEnumerable<(Player Player, string Who)> All()
+		{
+			yield return (Main.LocalPlayer, "the player");
+		}
 	}
 
 	internal static class Host
@@ -123,6 +131,10 @@ namespace TerrariaBuilder.Compat
 
 		// Runs on the game's main thread; in single player this runs even while paused.
 		public static void RunOnMainThread(Action work) => Main.QueueMainThreadAction(work);
+
+		// Shows players the latest state of an area after a build or undo changed it. Single
+		// player has nobody else to tell. Main thread only.
+		public static void SyncArea(World.TileRect area) { }
 
 		// A line in game chat. Call only on the main thread.
 		public static void Post(string text, Color color) => Main.NewText(text, color);

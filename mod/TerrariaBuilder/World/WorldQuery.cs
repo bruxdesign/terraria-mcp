@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
@@ -59,6 +60,16 @@ namespace TerrariaBuilder.World
 		// outside the world when nobody is there (a server with no players), so every
 		// "inside the player" check is simply false.
 		public static TileRect OfBuilder() => Players.Builder is Player p ? OfPlayer(p) : Nowhere;
+
+		// Every player's body, and how messages name them: builds keep clear of all of them,
+		// not only the player who asked. Empty on a server with nobody on.
+		public static List<(TileRect Body, string Who)> OfEveryone()
+		{
+			var bodies = new List<(TileRect, string)>();
+			foreach ((Player p, string who) in Players.All())
+				bodies.Add((OfPlayer(p), who));
+			return bodies;
+		}
 
 		public static readonly TileRect Nowhere = new(-1000, -1000, -1001, -1001);
 	}

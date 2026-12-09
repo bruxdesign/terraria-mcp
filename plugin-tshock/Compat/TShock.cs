@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
@@ -142,6 +143,17 @@ namespace TerrariaBuilder.Compat
 				return null;
 			}
 		}
+
+		// Every player on the server, for the "inside a player" checks, with how messages name
+		// them ("the player" keeps the mod's wording, then their name).
+		public static IEnumerable<(Player Player, string Who)> All()
+		{
+			for (int i = 0; i < Main.maxPlayers; i++) {
+				Player p = Main.player[i];
+				if (p != null && p.active)
+					yield return (p, $"the player {p.name}");
+			}
+		}
 	}
 
 	internal static class Host
@@ -169,6 +181,43 @@ namespace TerrariaBuilder.Compat
 
 		// Runs on the server's main thread, from the plugin's tick hook (within about 1/60 s).
 		public static void RunOnMainThread(Action work) => Queue.Enqueue(work);
+
+		// Shows every player the latest state of an area after a build or undo changed it. Main
+		// thread only.
+		//
+		// The server sends the world to each player in sections of 200 x 150 tiles, and remembers
+		// which ones it has sent (RemoteClient.TileSections). Builds change tiles directly, which
+		// tells nobody, so this marks the sections the area touches as unsent and lets the game
+		// send them again: right away for sections around the player (CheckSection, as TShock's
+		// teleport does), and when they come near for the rest. A section carries blocks, walls,
+		// liquids, paint, wires, and the chests, signs and logic sensors in it, and the game
+		// frames the tiles on arrival.
+		public static void SyncArea(World.TileRect area)
+		{
+			// One tile more on each side: a build or undo re-frames its neighbours too.
+			if (!World.TileRect.TryClipToWorld(area.Left - 1, area.Top - 1, area.Width + 2, area.Height + 2, out World.TileRect r))
+				return;
+			int sx1 = Netplay.GetSectionX(r.Left), sx2 = Netplay.GetSectionX(r.Right);
+			int sy1 = Netplay.GetSectionY(r.Top), sy2 = Netplay.GetSectionY(r.Bottom);
+
+			for (int i = 0; i < Main.maxPlayers; i++) {
+				RemoteClient client = Netplay.Clients[i];
+				if (client == null || !client.IsActive || client.TileSections == null)
+					continue;
+				bool resend = false;
+				for (int sx = sx1; sx <= sx2; sx++) {
+					for (int sy = sy1; sy <= sy2; sy++) {
+						if (client.TileSections[sx, sy]) {
+							client.TileSections[sx, sy] = false;
+							resend = true;
+						}
+					}
+				}
+				Player p = Main.player[i];
+				if (resend && p != null && p.active)
+					RemoteClient.CheckSection(i, p.position);
+			}
+		}
 
 		// A line in chat for everyone on the server, and in the server's console. Main thread only.
 		public static void Post(string text, Color color)
