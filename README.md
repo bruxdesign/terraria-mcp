@@ -147,9 +147,9 @@ Each `/mcp` request uses your Claude plan's usage, just like a chat would.
 Terraria 1.4.6 added crossplay, but only for the unmodded game: console players can't run tModLoader or join a tModLoader world. So there's a second version of the builder: a plugin for **TShock**, a server for the unmodded game that runs plugins. You host the world on your PC, friends join it (PC, mobile, and PlayStation or Xbox), and anyone you allow types `/mcp` in chat. Claude Code and the MCP server run on your PC, as with the mod. The plugin shares the mod's building code; see `TShock Port Plan.md` for the details and progress.
 
 > **Not ready to play yet.**
-> - **No release yet:** TShock has no release for Terraria 1.4.6 yet, and the current Terraria can't join an older server.
-> - **Your screen doesn't update yet:** builds don't reach players who are already connected; that's the next step.
-> - **What does work:** building from the server's console (`/mcp ...`) and from an AI app on your PC.
+> - **No release yet:** TShock has no release for Terraria 1.4.6 yet, and the current Terraria can't join an older server. A test build from TShock's open 1.4.6 pull request works (see `TShock Port Plan.md`), but it isn't ready to hand to friends.
+> - **What does work, on that test build:** joining from PC Terraria 1.4.6.2, typing `/mcp` requests in chat, watching builds appear, and `/mcp undo`. Building from the server's console and from an AI app on your PC works too.
+> - **Not tried yet:** consoles joining, and several players at once.
 >
 > **Some players can't join a server you host:**
 > - **Switch players** can't join privately hosted servers at all.

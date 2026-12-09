@@ -86,6 +86,25 @@ Nov 26, 2026 · @bruxdesign · draft 1
   - `/mcp undo` took back both builds; the picture afterwards shows the ground as it was.
 
   **Still to do for T6:** players typing `/mcp` in chat on a server (needs a player), one conversation per player (decided: per player), and a "builders" group for the permission. `-ip 127.0.0.1` keeps it to this PC. TShock prints a one-time `/setup` code on first start; it's only needed to make the first admin account in game.
+- **A 1.4.6.2 test server, so players can join: done (Dec 9).** TShock still has no 1.4.6 release, and Steam's Terraria (1.4.6.2) has no older version under Betas. So the test server is TShock built from the two open 1.4.6 pull requests, in `tshock-server\` next to the repo; nothing in the repo changed for it. A PC player (1.4.6.2, Steam) joined, and `/mcp` from chat built and undid houses.
+  - **The pieces:** [Pryaxis/TShock#3331](https://github.com/Pryaxis/TShock/pull/3331) in `src\TShock`, with its `TerrariaServerAPI` submodule on [NyxStudios/TerrariaAPI-Server#286](https://github.com/NyxStudios/TerrariaAPI-Server/pull/286). Both pin OTAPI 3.3.15 (Terraria 1.4.6.1); the test build uses **OTAPI 3.3.18 (Terraria 1.4.6.2)** instead, which matches Steam's client. Both use network protocol 329.
+  - **32-bit, on purpose.** 1.4.6 networking (the GNS crossplay path consoles use) needs Re-Logic's native `GNS_Wrapper.dll`, and Re-Logic ships it for Windows as **32-bit only**, in the game and in the official dedicated server download. The pull request's author made a 64-bit rebuild; instead the test server runs TShock on Microsoft's 32-bit .NET 9 runtime (`dotnet-x86\`, installed privately) with Re-Logic's own DLLs from the 1.4.6.2 server download. That took a 2-line change to the pull request's native-library loader in `TShockLauncher\Program.cs` (pick `win-x86` in a 32-bit process) and a `win-x86` entry in `TShockLauncher.csproj`.
+  - **The PC client came in over GNS.** The server logged the player from a virtual network adapter's address, not `127.0.0.1`, while its TCP port only listens on `127.0.0.1`. So the join used the UDP path, the same one consoles use.
+  - **Layout:** `server-146\` (the build, the plugin, a copy of the `tshock\` settings; the 6.2.1 `server\` is untouched), `worlds\testworld-146.wld` (a copy: a world opened in 1.4.6 can't go back to 1.4.5), and `start-146.ps1` to run it (`-Lan` listens on every network, for consoles on the wifi). The plugin listens on the default port, 47821.
+  - **The plugin needed no code changes for 1.4.6.2.** Build it with `-p:TShockPath=..\..\tshock-server\server-146`.
+  - **Testing notes:** uv's managed Python links are broken on this PC; the tests run with `terraria-builder\mcp-server\.venv\Scripts\python.exe` and `PYTHONPATH` set to this worktree's `mcp-server\src`. `smoke_test.py` stops at `get_context` until a player is on. The MCP library doesn't pass `TERRARIA_BUILDER_PORT` to the server it starts, so `smoke_test.py` only reaches a listener on the default port.
+- **T4: done (Dec 9), branch `tshock/port`.** Builds and undos now reach players who are already connected. Checked in game on the 1.4.6.2 test server: "a medium lookout tower to my right" (464 tiles, 2 builds) appeared while the player watched, and `/mcp undo` took both builds away the same way. `test_tshock_undo.py` still passes 12/12.
+
+  How it works:
+  - **`Host.SyncArea(area)`** runs after every build and every undo (`EditEngine`). On the server it marks the world sections the area touches (200 x 150 tiles each, plus one tile around the area for re-framed neighbours) as not sent, for every connected player, then calls the game's `RemoteClient.CheckSection` so sections around each player are sent again right away; the rest go out when the player comes near. This is how TShock's teleport refreshes the world, and the game builds the packets itself, so it follows the game's own format. A section carries blocks, walls, liquids, paint, wires, chests, signs and logic sensors, and the game frames the tiles on arrival. In the mod it does nothing.
+  - **The safety checks keep clear of every player:** solid blocks and furniture inside anyone, lava within 3 tiles of anyone, and undo bringing blocks back where anyone stands. `Players.All()` and `TileRect.OfEveryone()` list them. On a server the refusal names the player ("inside the player lets be funny"); the mod's messages are unchanged.
+  - **The mod still compiles** (compile-only build, 0 errors, 0 warnings); its test suite wasn't rerun, since in the mod the changes only rename the one player it checks.
+
+  **Not yet checked:**
+  - **A second player:** another player watching builds appear, and builds refusing to go inside them.
+  - **A player who joins after a build** (should get the finished build from the normal join).
+  - **Liquids and logic sensors** reaching players (they ride in the same sections, but no test placed them with a player on).
+  - **Builds near the edge of what's on a player's screen,** and whether big builds over several sections arrive in one go.
 
 ## The goal
 
@@ -169,7 +188,7 @@ Test: `test_wiring_w1/w3/w4/w5.py` and `build_7seg.py` on the server; a second p
 
 Test: a PC player types `/mcp build a small stone house to my right` and gets the house, progress lines and an undo.
 
-**T7. Crossplay (waits for TShock's 1.4.6 release).**
+**T7. Crossplay (can be tried now on the 1.4.6.2 test server; the release still waits for TShock's).**
 - Move to the TShock release for Terraria 1.4.6 and fix whatever changed.
 - Have a PlayStation or Xbox player join on your wifi and type an `/mcp` request.
 
@@ -181,8 +200,9 @@ Test: a console player asks for a house, sees it built, and undoes it.
 
 ## Risks
 
-- **TShock's 1.4.6 release has no date.** An open pull request adds 1.4.6 support, and it also brings in new networking code that console connections may depend on. Until it ships, consoles can't join a TShock server.
-- **Testing on 1.4.5.8 needs an older PC Terraria.** Steam now serves 1.4.6. Steam often keeps older versions under Betas in the game's properties; not checked yet.
+- **TShock's 1.4.6 release has no date.** As of Dec 9 the pull requests ([#3331](https://github.com/Pryaxis/TShock/pull/3331), [TSAPI #286](https://github.com/NyxStudios/TerrariaAPI-Server/pull/286)) are open and waiting for review, and a tester reported bugs in them ("has left" never announced, duplicate join and connect lines). The test server built from them (see Progress) is enough to build and test T3 to T7, but it isn't something to hand to friends. When the release ships, rebuild the plugin against it; the plugin's code doesn't depend on which build runs it.
+- **Testing on 1.4.5.8 needed an older PC Terraria. Settled:** Steam's Betas for Terraria only offer older versions, not 1.4.5.8, so testing moved to the 1.4.6.2 test server.
+- **The test server runs 32-bit,** because Re-Logic ships GNS for Windows as 32-bit only. That limits the server to about 4 GB of memory, which is plenty for one world. TShock's official 1.4.6 release may solve this another way.
 - **T1 changes the working mod.** It's the biggest change to existing code. The tag, the branch and the full test suite before merging are the safety net.
 - **Undo can wipe other players' work.** Undo restores the whole area it saved. If someone builds or mines in that area after a Claude build, undoing puts their tiles back too. In single player that was only ever you; on a server it's anyone. See the decision below.
 - **Big builds over the network.** 60,000 tile changes per request is a lot to send at once; large builds may need to be spread over a few frames or sent as whole map sections.
