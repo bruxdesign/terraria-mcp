@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
-using Terraria.ModLoader;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -54,33 +55,48 @@ namespace TerrariaBuilder.World
 			(int)(p.position.Y / 16f),
 			(int)((p.position.X + p.width - 1) / 16f),
 			(int)((p.position.Y + p.height - 1) / 16f));
+
+		// The body of the player the current request builds around, or an empty rectangle far
+		// outside the world when nobody is there (a server with no players), so every
+		// "inside the player" check is simply false.
+		public static TileRect OfBuilder() => Players.Builder is Player p ? OfPlayer(p) : Nowhere;
+
+		// Every player's body, and how messages name them: builds keep clear of all of them,
+		// not only the player who asked. Empty on a server with nobody on.
+		public static List<(TileRect Body, string Who)> OfEveryone()
+		{
+			var bodies = new List<(TileRect, string)>();
+			foreach ((Player p, string who) in Players.All())
+				bodies.Add((OfPlayer(p), who));
+			return bodies;
+		}
+
+		public static readonly TileRect Nowhere = new(-1000, -1000, -1001, -1001);
 	}
 
 	internal static class WorldQuery
 	{
-		public const string NotInWorld = "not in a world: load a world in tModLoader first";
+		public static string NotInWorld => Host.NotInWorldMessage;
 
 		public const string CoordinatesNote =
 			"Tile coordinates. x grows to the right; y grows DOWNWARD, so a smaller y is higher up. One tile is 16 pixels.";
 
 		// Solid blocks and platforms: things you can stand on or build on top of.
-		public static bool IsGround(Tile t) =>
+		public static bool IsGround(GameTile t) =>
 			t.HasTile && !t.IsActuated && (Main.tileSolid[t.TileType] || Main.tileSolidTop[t.TileType]);
 
 		public static string TileName(int type)
 		{
 			if (type < TileID.Count)
 				return TileID.Search.GetName(type);
-			ModTile mt = TileLoader.GetTile(type);
-			return mt != null ? $"{mt.Mod.Name}/{mt.Name}" : $"Tile{type}";
+			return Host.ModdedTileName(type) ?? $"Tile{type}";
 		}
 
 		public static string WallName(int type)
 		{
 			if (type < WallID.Count)
 				return WallID.Search.GetName(type);
-			ModWall mw = WallLoader.GetWall(type);
-			return mw != null ? $"{mw.Mod.Name}/{mw.Name}" : $"Wall{type}";
+			return Host.ModdedWallName(type) ?? $"Wall{type}";
 		}
 
 		public static string LiquidName(int type) => type switch {

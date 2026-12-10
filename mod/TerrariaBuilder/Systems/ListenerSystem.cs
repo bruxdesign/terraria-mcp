@@ -13,7 +13,7 @@ namespace TerrariaBuilder.Systems
 			// Single-player only for now: never open a port on a dedicated server.
 			if (Main.dedServ)
 				return;
-			CommandListener.Start(Mod.Logger);
+			CommandListener.Start();
 		}
 
 		public override void Unload()

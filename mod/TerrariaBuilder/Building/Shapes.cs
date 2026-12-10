@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -54,7 +55,7 @@ namespace TerrariaBuilder.Building
 			return null;
 		}
 
-		public static Shape Of(Tile t)
+		public static Shape Of(GameTile t)
 		{
 			if (t.IsHalfBlock)
 				return Shape.Half;
@@ -67,7 +68,7 @@ namespace TerrariaBuilder.Building
 			};
 		}
 
-		public static void Apply(Tile t, Shape shape)
+		public static void Apply(GameTile t, Shape shape)
 		{
 			if (shape == Shape.Keep)
 				return;

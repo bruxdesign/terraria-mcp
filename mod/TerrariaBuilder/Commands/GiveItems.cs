@@ -6,8 +6,9 @@ using Terraria.ID;
 using Terraria.ModLoader;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Chat;
+using TerrariaBuilder.World;
 
-namespace TerrariaBuilder.World
+namespace TerrariaBuilder.Commands
 {
 	// give_items: hands the player items, coins included. A cheat, so it's off until the player
 	// switches it on (Mod Configuration: "Let Claude give items"), and it can't be undone: once

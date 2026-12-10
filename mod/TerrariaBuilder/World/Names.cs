@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
-using Terraria.ModLoader;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -61,7 +61,7 @@ namespace TerrariaBuilder.World
 		public static bool TryResolveBlock(JsonNode node, out int type, out int style, out string error)
 		{
 			EnsureItems();
-			_tiles ??= BuildIndex(TileLoader.TileCount, WorldQuery.TileName);
+			_tiles ??= BuildIndex(Host.TileCount, WorldQuery.TileName);
 			type = -1;
 			style = 0;
 
@@ -69,7 +69,7 @@ namespace TerrariaBuilder.World
 				return false;
 
 			if (id.HasValue) {
-				if (!CheckId(id.Value, 0, TileLoader.TileCount, "block", out type, out error))
+				if (!CheckId(id.Value, 0, Host.TileCount, "block", out type, out error))
 					return false;
 			}
 			else {
@@ -122,7 +122,7 @@ namespace TerrariaBuilder.World
 		public static bool TryResolveFurniture(JsonNode node, out int type, out int style, out string error)
 		{
 			EnsureItems();
-			_tiles ??= BuildIndex(TileLoader.TileCount, WorldQuery.TileName);
+			_tiles ??= BuildIndex(Host.TileCount, WorldQuery.TileName);
 			type = -1;
 			style = 0;
 
@@ -130,7 +130,7 @@ namespace TerrariaBuilder.World
 				return false;
 
 			if (id.HasValue) {
-				if (!CheckId(id.Value, 0, TileLoader.TileCount, "tile", out type, out error))
+				if (!CheckId(id.Value, 0, Host.TileCount, "tile", out type, out error))
 					return false;
 			}
 			else {
@@ -165,13 +165,13 @@ namespace TerrariaBuilder.World
 		public static bool TryResolveWall(JsonNode node, out int type, out string error)
 		{
 			EnsureItems();
-			_walls ??= BuildIndex(WallLoader.WallCount, WorldQuery.WallName);
+			_walls ??= BuildIndex(Host.WallCount, WorldQuery.WallName);
 			type = -1;
 
 			if (!TryGetText(node, "wall", out string text, out int? id, out error))
 				return false;
 			if (id.HasValue)
-				return CheckId(id.Value, 1, WallLoader.WallCount, "wall", out type, out error);
+				return CheckId(id.Value, 1, Host.WallCount, "wall", out type, out error);
 
 			string key = Normalize(text);
 			if (_wallItems.TryGetValue(key, out ItemInfo item)) {
@@ -251,7 +251,7 @@ namespace TerrariaBuilder.World
 			var furnitureItems = new Dictionary<string, ItemInfo>();
 			var anyItems = new Dictionary<string, ItemInfo>();
 
-			for (int i = 1; i < ItemLoader.ItemCount; i++) {
+			for (int i = 1; i < Host.ItemCount; i++) {
 				if (!ContentSamples.ItemsByType.TryGetValue(i, out Item sample))
 					continue;
 				string name = Lang.GetItemNameValue(i);

@@ -5,6 +5,7 @@ using Terraria;
 using Terraria.Map;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Building;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -71,7 +72,7 @@ namespace TerrariaBuilder.World
 		// Main thread: read the map colour of every tile.
 		private static Capture Grab(int x, int y, int width, int height, bool wires)
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return new Capture { Error = WorldQuery.NotInWorld };
 			if (!TileRect.TryClipToWorld(x, y, width, height, out TileRect area))
 				return new Capture { Error = "that area is entirely outside the world" };
@@ -86,7 +87,7 @@ namespace TerrariaBuilder.World
 				for (int i = area.Left; i <= area.Right; i++) {
 					int k = (j - area.Top) * area.Width + (i - area.Left);
 					colors[k] = MapColor(i, j);
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					shapes[k] = t.HasTile ? Shapes.Of(t) : Shape.Full;
 					if (shapes[k] != Shape.Full)
 						behind[k] = BehindColor(i, j, colors[k]);
@@ -97,7 +98,7 @@ namespace TerrariaBuilder.World
 				}
 			}
 
-			TileRect body = TileRect.OfPlayer(Main.LocalPlayer);
+			TileRect body = TileRect.OfBuilder();
 			return new Capture {
 				Area = area,
 				Colors = colors,
@@ -109,11 +110,7 @@ namespace TerrariaBuilder.World
 			};
 		}
 
-		private static Color MapColor(int i, int j)
-		{
-			MapTile mapTile = MapHelper.CreateMapTile(i, j, 255);
-			return MapHelper.GetMapTileXnaColor(ref mapTile);
-		}
+		private static Color MapColor(int i, int j) => Tiles.MapColor(i, j);
 
 		// What shows through the cut-away part of a sloped or half block: the nearest neighbour that
 		// isn't a solid block (above first, as for a roof against the sky), else a darker shade.
@@ -123,7 +120,7 @@ namespace TerrariaBuilder.World
 				int x = i + dx, y = j + dy;
 				if (!WorldGen.InWorld(x, y))
 					continue;
-				Tile n = Main.tile[x, y];
+				GameTile n = Tiles.At(x, y);
 				if (!n.HasTile || !Main.tileSolid[n.TileType] || Main.tileSolidTop[n.TileType])
 					return MapColor(x, y);
 			}

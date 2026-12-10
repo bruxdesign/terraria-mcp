@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Terraria Builder plugin for TShock servers.
+
+    Most of the code is the mod's own building code in ..\mod\TerrariaBuilder, linked in
+    (not copied) so a fix lands in both. Compat\TShock.cs supplies the few things that differ
+    from tModLoader; the mod's Compat\TModLoader.cs is its tModLoader twin.
+
+    Build against a TShock install: TShockPath defaults to ..\..\tshock-server\server
+    (next to this repo); pass /p:TShockPath=<folder> to use another one.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <!-- The shared files must also build in tModLoader, which uses C# 12. -->
+    <LangVersion>12.0</LangVersion>
+    <AssemblyName>TerrariaBuilder.TShock</AssemblyName>
+    <RootNamespace>TerrariaBuilder</RootNamespace>
+    <Version>0.1.0</Version>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TShockPath Condition="'$(TShockPath)' == ''">$(MSBuildThisFileDirectory)..\..\tshock-server\server</TShockPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs;Compat\**\*.cs" />
+    <Compile Include="..\mod\TerrariaBuilder\Bridge\**\*.cs" LinkBase="Shared\Bridge" />
+    <Compile Include="..\mod\TerrariaBuilder\Building\**\*.cs" LinkBase="Shared\Building" />
+    <Compile Include="..\mod\TerrariaBuilder\World\**\*.cs" LinkBase="Shared\World" />
+    <Compile Include="..\mod\TerrariaBuilder\ChatColors.cs" Link="Shared\ChatColors.cs" />
+    <!-- The /mcp bridge, without the mod's Mod Configuration (the plugin has its own settings file). -->
+    <Compile Include="..\mod\TerrariaBuilder\Chat\**\*.cs" Exclude="..\mod\TerrariaBuilder\Chat\BridgeConfig.cs" LinkBase="Shared\Chat" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="TShockAPI" HintPath="$(TShockPath)\ServerPlugins\TShockAPI.dll" Private="false" />
+    <Reference Include="TerrariaServer" HintPath="$(TShockPath)\bin\TerrariaServer.dll" Private="false" />
+    <Reference Include="OTAPI" HintPath="$(TShockPath)\bin\OTAPI.dll" Private="false" />
+    <Reference Include="OTAPI.Runtime" HintPath="$(TShockPath)\bin\OTAPI.Runtime.dll" Private="false" />
+    <Reference Include="ModFramework" HintPath="$(TShockPath)\bin\ModFramework.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

@@ -10,3 +10,7 @@ config-backups/
 
 tests/**/bin/
 tests/**/obj/
+
+# Plugin build output
+plugin-tshock/bin/
+plugin-tshock/obj/

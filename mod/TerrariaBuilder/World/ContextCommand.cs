@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Terraria;
 using Terraria.ID;
 using TerrariaBuilder.Bridge;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -11,17 +12,19 @@ namespace TerrariaBuilder.World
 	{
 		public static CommandResult Run()
 		{
-			if (Main.gameMenu)
+			if (!Host.InWorld)
 				return CommandResult.Fail(WorldQuery.NotInWorld);
 
-			Player p = Main.LocalPlayer;
+			Player p = Players.Builder;
+			if (p == null)
+				return CommandResult.Fail(Host.NoPlayerMessage);
 			TileRect body = TileRect.OfPlayer(p);
 			int centerX = (int)(p.Center.X / 16f);
 
 			// The first thing to stand on below the player's feet (within 60 tiles).
 			int? groundBelow = null;
 			for (int j = body.Bottom + 1; j < Math.Min(Main.maxTilesY, body.Bottom + 61); j++) {
-				if (WorldQuery.IsGround(Main.tile[centerX, j])) {
+				if (WorldQuery.IsGround(Tiles.At(centerX, j))) {
 					groundBelow = j;
 					break;
 				}

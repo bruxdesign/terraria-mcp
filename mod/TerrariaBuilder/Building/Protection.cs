@@ -4,6 +4,7 @@ using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ObjectData;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -48,7 +49,7 @@ namespace TerrariaBuilder.Building
 
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					if (t.HasTile && IsProtectedType(t.TileType))
 						found[Key(i, j)] = Describe(t.TileType);
 				}
@@ -62,8 +63,8 @@ namespace TerrariaBuilder.Building
 				Point16 origin = kv.Key;
 				if (origin.X < area.Left - 8 || origin.X > area.Right || origin.Y < area.Top - 8 || origin.Y > area.Bottom)
 					continue;
-				Tile t = Main.tile[origin.X, origin.Y];
-				TileObjectData data = t.HasTile ? TileObjectData.GetTileData(t) : null;
+				GameTile t = Tiles.At(origin.X, origin.Y);
+				TileObjectData data = t.HasTile ? Tiles.ObjectData(t) : null;
 				int w = data?.Width ?? 1, h = data?.Height ?? 1;
 				for (int dy = 0; dy < h; dy++) {
 					for (int dx = 0; dx < w; dx++) {

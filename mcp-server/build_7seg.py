@@ -18,7 +18,8 @@ parts never share a colour, routes each colour separately so same-colour network
 builds it all as one blueprint (one undo step) in clear air near the player, and tests all 10
 digits with trigger.
 
-Run from the mcp-server folder:  .venv\\Scripts\\python.exe build_7seg.py   (add "nobuild" to only route)
+Run from the mcp-server folder:  .venv\\Scripts\\python.exe build_7seg.py   (add "nobuild" to only route, "slow" to
+pause 2 s on each digit so it can be watched in game)
 """
 
 from __future__ import annotations
@@ -341,6 +342,8 @@ async def build_and_test(bp):
                             return 1
                         presses += 1
                 state = digit
+                if "slow" in sys.argv[1:]:     # time to watch each digit in game
+                    await asyncio.sleep(2)
                 got = await shown()
                 good = got == SEG[digit]
                 ok_digits += good

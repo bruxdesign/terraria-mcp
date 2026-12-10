@@ -5,6 +5,7 @@ using Terraria;
 using Terraria.ID;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -117,14 +118,14 @@ namespace TerrariaBuilder.Building
 				return CommandResult.Fail($"unknown liquid \"{name}\": use water, lava or honey");
 
 			return CommandRouter.OnMain(() => {
-				if (Main.gameMenu)
+				if (!Host.InWorld)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				if (!WorldGen.InWorld(x, y, 1) || !WorldGen.InWorld(x + width - 1, y + height - 1, 1))
 					return CommandResult.Fail("that rectangle is outside the world");
 				var ops = new List<EditOp>();
 				for (int j = y; j < y + height; j++) {
 					for (int i = x; i < x + width; i++) {
-						Tile t = Main.tile[i, j];
+						GameTile t = Tiles.At(i, j);
 						bool solid = t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
 						if (!solid)
 							ops.Add(new EditOp(i, j, OpKind.PlaceLiquid, liquid));
@@ -187,7 +188,7 @@ namespace TerrariaBuilder.Building
 					for (int i = x; i < x + width; i++) {
 						if (!WorldGen.InWorld(i, j))
 							continue;
-						Tile t = Main.tile[i, j];
+						GameTile t = Tiles.At(i, j);
 						if (blocks && t.HasTile)
 							ops.Add(new EditOp(i, j, OpKind.ModifyBlock, Paint: paint));
 						if (walls && t.WallType != WallID.None)

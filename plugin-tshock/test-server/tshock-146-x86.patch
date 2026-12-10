@@ -1,0 +1,52 @@
+diff --git a/TShockLauncher/Program.cs b/TShockLauncher/Program.cs
+index 79b72f27..69f1baf7 100644
+--- a/TShockLauncher/Program.cs
++++ b/TShockLauncher/Program.cs
+@@ -69,7 +69,9 @@ IntPtr Default_ResolvingUnmanagedDll(Assembly assembly, string unmanagedDllName)
+ 
+ 	if (OperatingSystem.IsWindows())
+ 	{
+-		var nativeDir = Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "native");
++		// Re-Logic ships GNS_Wrapper for Windows as 32-bit only, so a 32-bit TShock can use theirs as is.
++		var rid = RuntimeInformation.ProcessArchitecture == Architecture.X86 ? "win-x86" : "win-x64";
++		var nativeDir = Path.Combine(AppContext.BaseDirectory, "runtimes", rid, "native");
+ 		var dllPath = Path.Combine(nativeDir, "GNS_Wrapper.dll");
+ 		if (File.Exists(dllPath))
+ 			return NativeLibrary.Load(dllPath);
+diff --git a/TShockLauncher/TShockLauncher.csproj b/TShockLauncher/TShockLauncher.csproj
+index 31998fad..e21288cd 100644
+--- a/TShockLauncher/TShockLauncher.csproj
++++ b/TShockLauncher/TShockLauncher.csproj
+@@ -36,6 +36,11 @@
+ 		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+ 		  <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+ 		</None>
++		<None Include="..\prebuilts\native\win-x86\*">
++		  <Link>runtimes\win-x86\native\%(Filename)%(Extension)</Link>
++		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
++		  <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
++		</None>
+ 		<None Include="..\prebuilts\native\linux-x64\*">
+ 		  <Link>runtimes\linux-x64\native\%(Filename)%(Extension)</Link>
+ 		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+@@ -53,7 +58,7 @@
+ 		<PackageReference Include="GetText.NET" Version="8.0.5" /> <!-- only used to extract out to ./bin. -->
+ 
+ 		<!-- the launcher doesnt need the direct OTAPI reference, but since PackageReference[ExcludeFromSingleFile] doesnt work, exclude the assets and copy manually -->
+-		<PackageReference Include="OTAPI.Upcoming" Version="3.3.15" ExcludeAssets="all" GeneratePathProperty="true" />
++		<PackageReference Include="OTAPI.Upcoming" Version="3.3.18" ExcludeAssets="all" GeneratePathProperty="true" />
+ 		<None Include="$(PkgOTAPI_Upcoming)\lib\net9.0\OTAPI.dll">
+ 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+ 			<ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+diff --git a/TerrariaServerAPI/TerrariaServerAPI/TerrariaServerAPI.csproj b/TerrariaServerAPI/TerrariaServerAPI/TerrariaServerAPI.csproj
+index f51e031..d26eb12 100644
+--- a/TerrariaServerAPI/TerrariaServerAPI/TerrariaServerAPI.csproj
++++ b/TerrariaServerAPI/TerrariaServerAPI/TerrariaServerAPI.csproj
+@@ -23,6 +23,6 @@
+ 	<ItemGroup>
+ 		<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+ 		<PackageReference Include="System.Diagnostics.PerformanceCounter" Version="9.0.0" />
+-		<PackageReference Include="OTAPI.Upcoming" Version="3.3.15" />
++		<PackageReference Include="OTAPI.Upcoming" Version="3.3.18" />
+ 	</ItemGroup>
+ </Project>

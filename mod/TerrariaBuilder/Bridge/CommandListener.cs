@@ -5,7 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
-using log4net;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Bridge
 {
@@ -19,21 +19,21 @@ namespace TerrariaBuilder.Bridge
 	//   released on every Build + Reload.
 	internal static class CommandListener
 	{
-		public const int Port = 47821;
+		public const int DefaultPort = 47821;
+		public static int Port { get; private set; } = DefaultPort;
 
 		private static readonly object Gate = new();
 		private static readonly List<TcpClient> Clients = new();
 		private static TcpListener _listener;
 		private static Thread _acceptThread;
 		private static volatile bool _stopping;
-		private static ILog _log;
 
 		public static bool IsRunning => _listener != null;
 		public static string LastError { get; private set; }
 
-		public static void Start(ILog log)
+		public static void Start(int port = DefaultPort)
 		{
-			_log = log;
+			Port = port;
 			_stopping = false;
 			LastError = null;
 
@@ -46,7 +46,7 @@ namespace TerrariaBuilder.Bridge
 			}
 			catch (SocketException e) {
 				LastError = $"couldn't listen on 127.0.0.1:{Port} ({e.SocketErrorCode})";
-				_log.Error($"Command listener: {LastError}", e);
+				Host.LogError($"Command listener: {LastError}", e);
 				return;
 			}
 
@@ -55,7 +55,7 @@ namespace TerrariaBuilder.Bridge
 				Name = "TerrariaBuilder listener",
 			};
 			_acceptThread.Start();
-			_log.Info($"Command listener started on 127.0.0.1:{Port}");
+			Host.LogInfo($"Command listener started on 127.0.0.1:{Port}");
 		}
 
 		public static void Stop()
@@ -64,7 +64,7 @@ namespace TerrariaBuilder.Bridge
 			_acceptThread?.Join(TimeSpan.FromSeconds(2));
 
 			try { _listener?.Stop(); }
-			catch (Exception e) { _log?.Warn("Command listener: error while stopping", e); }
+			catch (Exception e) { Host.LogWarn("Command listener: error while stopping", e); }
 
 			lock (Gate) {
 				foreach (var client in Clients) {
@@ -75,8 +75,7 @@ namespace TerrariaBuilder.Bridge
 
 			_listener = null;
 			_acceptThread = null;
-			_log?.Info("Command listener stopped");
-			_log = null;
+			Host.LogInfo("Command listener stopped");
 		}
 
 		private static void AcceptLoop()
@@ -119,7 +118,7 @@ namespace TerrariaBuilder.Bridge
 				// client went away mid-request
 			}
 			catch (Exception e) {
-				_log?.Warn("Command listener: client error", e);
+				Host.LogWarn("Command listener: client error", e);
 			}
 			finally {
 				lock (Gate) Clients.Remove(client);

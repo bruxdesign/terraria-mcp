@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Terraria;
 using TerrariaBuilder.World;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.Building
 {
@@ -17,12 +18,9 @@ namespace TerrariaBuilder.Building
 		public int Group;          // the /mcp request that made it (0 = none)
 		public int Cells => Area.Width * Area.Height;
 
-		private readonly TileTypeData[] _type;
-		private readonly WallTypeData[] _wall;
-		private readonly LiquidData[] _liquid;
-		private readonly TileWallWireStateData[] _state;
-		private readonly TileWallBrightnessInvisibilityData[] _coating;
+		private readonly TileCopy[] _tiles;
 		private readonly bool[] _solid;
+		private int[] _afterBuild;   // fingerprints right after the build (servers only; see ChangeCheck)
 		public readonly Dictionary<long, string> ProtectedAtTime;
 
 		private Snapshot(TileRect area, string label)
@@ -30,11 +28,7 @@ namespace TerrariaBuilder.Building
 			Area = area;
 			Label = label;
 			int n = area.Width * area.Height;
-			_type = new TileTypeData[n];
-			_wall = new WallTypeData[n];
-			_liquid = new LiquidData[n];
-			_state = new TileWallWireStateData[n];
-			_coating = new TileWallBrightnessInvisibilityData[n];
+			_tiles = new TileCopy[n];
 			_solid = new bool[n];
 			ProtectedAtTime = Protection.Scan(area);
 		}
@@ -46,13 +40,9 @@ namespace TerrariaBuilder.Building
 			var s = new Snapshot(area, label);
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					int k = s.Index(i, j);
-					s._type[k] = t.Get<TileTypeData>();
-					s._wall[k] = t.Get<WallTypeData>();
-					s._liquid[k] = t.Get<LiquidData>();
-					s._state[k] = t.Get<TileWallWireStateData>();
-					s._coating[k] = t.Get<TileWallBrightnessInvisibilityData>();
+					s._tiles[k] = TileCopy.Of(t);
 					s._solid[k] = t.HasTile && !t.IsActuated && Main.tileSolid[t.TileType] && !Main.tileSolidTop[t.TileType];
 				}
 			}
@@ -61,17 +51,30 @@ namespace TerrariaBuilder.Building
 
 		public bool WasSolidAt(int x, int y) => Area.Contains(x, y) && _solid[Index(x, y)];
 
+		// Called once the build is done, when it joins the undo history.
+		public void RecordAfterBuild()
+		{
+			if (ChangeCheck.Enabled)
+				_afterBuild = ChangeCheck.Record(Area);
+		}
+
+		// Tiles changed since the build, up to `max` of them; empty where nothing was recorded.
+		public List<(int X, int Y)> ChangedSinceBuild(int max, out int total)
+		{
+			if (_afterBuild == null) {
+				total = 0;
+				return new List<(int, int)>();
+			}
+			return ChangeCheck.Differences(Area, _afterBuild, max, out total);
+		}
+
 		public void Restore()
 		{
 			for (int j = Area.Top; j <= Area.Bottom; j++) {
 				for (int i = Area.Left; i <= Area.Right; i++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 					int k = Index(i, j);
-					t.Get<TileTypeData>() = _type[k];
-					t.Get<WallTypeData>() = _wall[k];
-					t.Get<LiquidData>() = _liquid[k];
-					t.Get<TileWallWireStateData>() = _state[k];
-					t.Get<TileWallBrightnessInvisibilityData>() = _coating[k];
+					_tiles[k].WriteTo(t);
 				}
 			}
 
@@ -89,7 +92,7 @@ namespace TerrariaBuilder.Building
 			// Wake restored liquids so they settle (and drain, if the restore opened a gap).
 			for (int j = Area.Top; j <= Area.Bottom; j++) {
 				for (int i = Area.Left; i <= Area.Right; i++) {
-					if (Main.tile[i, j].LiquidAmount > 0)
+					if (Tiles.At(i, j).LiquidAmount > 0)
 						Liquid.AddWater(i, j);
 				}
 			}
@@ -114,7 +117,7 @@ namespace TerrariaBuilder.Building
 		{
 			_wasActive = new bool[Main.maxItems];
 			for (int i = 0; i < Main.maxItems; i++)
-				_wasActive[i] = Main.item[i].active;
+				_wasActive[i] = DroppedItems.IsActive(i);
 		}
 
 		public static ItemSweep Begin() => new();
@@ -125,10 +128,8 @@ namespace TerrariaBuilder.Building
 			var bounds = new Rectangle((area.Left - pad) * 16, (area.Top - pad) * 16, (area.Width + 2 * pad) * 16, (area.Height + 2 * pad) * 16);
 			int removed = 0;
 			for (int i = 0; i < Main.maxItems; i++) {
-				Item item = Main.item[i];
-				if (item.active && !_wasActive[i] && item.Hitbox.Intersects(bounds)) {
-					item.TurnToAir();
-					item.active = false;
+				if (DroppedItems.IsActive(i) && !_wasActive[i] && DroppedItems.Hitbox(i).Intersects(bounds)) {
+					DroppedItems.Remove(i);
 					removed++;
 				}
 			}
@@ -167,6 +168,7 @@ namespace TerrariaBuilder.Building
 		{
 			s.Id = _nextId++;
 			s.Group = CurrentGroup;
+			s.RecordAfterBuild();
 			Stack.AddLast(s);
 			_cells += s.Cells;
 			if (s.Group != 0)

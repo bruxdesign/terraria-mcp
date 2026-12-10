@@ -502,7 +502,9 @@ def undo_last():
     """Undo the most recent build exactly (any building tool counts as one build).
 
     Refused if the player is standing where blocks would come back, or if a chest or other
-    protected object was added or removed in that area since the build.
+    protected object was added or removed in that area since the build. On a multiplayer
+    server, also refused if anyone changed blocks, walls, paint or wiring in that area since
+    the build, because undoing would wipe their changes out too.
     """
     return call("undo_last")
 

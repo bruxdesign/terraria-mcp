@@ -8,6 +8,7 @@ using Terraria.DataStructures;
 using Terraria.ID;
 using TerrariaBuilder.Bridge;
 using TerrariaBuilder.Building;
+using TerrariaBuilder.Compat;
 
 namespace TerrariaBuilder.World
 {
@@ -53,7 +54,7 @@ namespace TerrariaBuilder.World
 			}
 
 			return CommandRouter.OnMain(() => {
-				if (Main.gameMenu)
+				if (!Host.InWorld)
 					return CommandResult.Fail(WorldQuery.NotInWorld);
 				if (!TileRect.TryClipToWorld(x, y, width, height, out TileRect area))
 					return CommandResult.Fail("that area is entirely outside the world");
@@ -109,7 +110,7 @@ namespace TerrariaBuilder.World
 
 		// A layer whose characters never change with the area read (so reads can be compared and
 		// pasted back into a blueprint). kindOf returns 0 for "nothing here".
-		private static JsonObject FixedLayer(TileRect area, Func<Tile, int> kindOf, Func<int, char> charOf, Func<int, string> nameOf, string key)
+		private static JsonObject FixedLayer(TileRect area, Func<GameTile, int> kindOf, Func<int, char> charOf, Func<int, string> nameOf, string key)
 		{
 			var seen = new SortedSet<int>();
 			var rows = new JsonArray();
@@ -117,7 +118,7 @@ namespace TerrariaBuilder.World
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				sb.Clear();
 				for (int i = area.Left; i <= area.Right; i++) {
-					int kind = kindOf(Main.tile[i, j]);
+					int kind = kindOf(Tiles.At(i, j));
 					if (kind != 0)
 						seen.Add(kind);
 					sb.Append(charOf(kind));
@@ -130,12 +131,12 @@ namespace TerrariaBuilder.World
 			return new JsonObject { ["legend"] = legend, ["key"] = key, ["rows"] = rows };
 		}
 
-		private static JsonObject EncodeLayer(TileRect area, Func<Tile, int> kindOf, Func<int, string> nameOf)
+		private static JsonObject EncodeLayer(TileRect area, Func<GameTile, int> kindOf, Func<int, string> nameOf)
 		{
 			var counts = new Dictionary<int, int>();
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				for (int i = area.Left; i <= area.Right; i++) {
-					int kind = kindOf(Main.tile[i, j]);
+					int kind = kindOf(Tiles.At(i, j));
 					if (kind >= 0)
 						counts[kind] = counts.GetValueOrDefault(kind) + 1;
 				}
@@ -162,7 +163,7 @@ namespace TerrariaBuilder.World
 			for (int j = area.Top; j <= area.Bottom; j++) {
 				sb.Clear();
 				for (int i = area.Left; i <= area.Right; i++) {
-					int kind = kindOf(Main.tile[i, j]);
+					int kind = kindOf(Tiles.At(i, j));
 					sb.Append(kind < 0 ? '.' : charFor[kind]);
 				}
 				rows.Add(sb.ToString());
@@ -188,7 +189,7 @@ namespace TerrariaBuilder.World
 				int? groundY = null;
 				bool aboveIsGround = true; // unknown above the area's top row, so don't count it
 				for (int j = area.Top; j <= area.Bottom; j++) {
-					Tile t = Main.tile[i, j];
+					GameTile t = Tiles.At(i, j);
 
 					if (t.HasTile)
 						tiles[t.TileType] = tiles.GetValueOrDefault(t.TileType) + 1;
@@ -263,7 +264,7 @@ namespace TerrariaBuilder.World
 					["kind"] = "chest",
 					["x"] = chest.x,
 					["y"] = chest.y,
-					["tile"] = WorldQuery.TileName(Main.tile[chest.x, chest.y].TileType),
+					["tile"] = WorldQuery.TileName(Tiles.At(chest.x, chest.y).TileType),
 					["name"] = string.IsNullOrEmpty(chest.name) ? null : chest.name,
 					["items"] = items,
 				});
@@ -277,7 +278,7 @@ namespace TerrariaBuilder.World
 					["kind"] = "sign",
 					["x"] = sign.x,
 					["y"] = sign.y,
-					["tile"] = WorldQuery.TileName(Main.tile[sign.x, sign.y].TileType),
+					["tile"] = WorldQuery.TileName(Tiles.At(sign.x, sign.y).TileType),
 				});
 			}
 
@@ -316,7 +317,7 @@ namespace TerrariaBuilder.World
 
 		private static void AddPlayer(TileRect area, JsonObject result)
 		{
-			TileRect body = TileRect.OfPlayer(Main.LocalPlayer);
+			TileRect body = TileRect.OfBuilder();
 			result["player_in_area"] = body.Intersects(area) ? body.ToBoxJson() : null;
 		}
 	}
