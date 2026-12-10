@@ -232,8 +232,9 @@ namespace TerrariaBuilder.UI
 					File.Move(tmp, DraftPath, overwrite: true);
 				}
 				catch (UnauthorizedAccessException) {
-					// A file-sync app can refuse the rename (tModLoader's own settings save hits the
-					// same thing in this folder); write the file directly instead.
+					// A file-sync app or antivirus can briefly lock the file and refuse the rename
+					// (tModLoader's own settings save hits the same thing in this folder);
+					// write the file directly instead.
 					File.WriteAllText(DraftPath, text);
 					File.Delete(tmp);
 				}
